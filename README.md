@@ -32,7 +32,7 @@ winget 工具链、预设变体、ops-adopt 全都没搬。
 
 ---
 
-## 三个核心机制
+## 五个核心机制
 
 ### ① 记账：动手前查，报完成前绑证据
 
@@ -45,15 +45,42 @@ pipem_stats   哪类错最多、哪条 guard 反复出现
 
 ### ② 出错自动提醒
 
-工具执行失败时，插件往上下文塞一段提示，带上对应分类最近的一条 guard。
+工具执行失败时，插件往上下文塞一段提示。
 
 **不是拦住它，是让"犯错了"这件事出现在眼前**，而不是等它自己想起来。
 5 分钟内同工具只提醒一次，`pipem_*` 自身失败不提醒（防套娃）。
 
-### ③ 一颗心
+提示里那条"顺带给的 guard"是**按错误类型挑的**，不是随手取最新一条：
+先把错误归类（引号未闭合 / 路径不存在 / 权限 / 语法 / 超时 / 网络 / 内存 /
+类型错 / Git Bash / PowerShell），再用类型去找对应主题的 guard。
+账本里没有对得上的就**只给处理顺序、不给 guard**——给错的判据比不给更糟。
+
+### ③ 上下文压缩：到点了就停手、写交接、压完之后接着做
+
+这条是给"长会话"准备的。四个步骤：
+
+1. **到阈值（默认 78%）停手一次**，提醒把当前状态写进 `<DSH_HOME>/heart/handoff.md`
+   （正在做什么 / 下一步 / 走过的死路 / 谈定的结论 / 这次的坑）
+2. 交接写完，**结束这一轮**，不再往下花 token
+3. 下一步开始前**自动压缩**一次
+4. 压缩完**把交接注入回去**，接着做
+
+压缩感知是独立的：压缩发生时把心事本摘要存档一份；
+压缩之后自动把**交接、长期笔记、最近小结、未兑现的约定**补回上下文——
+这四样是压缩最容易丢的东西。四块按权重分这块预算，谁都吃不掉别人的份额。
+
+**为什么不做"快满了"的中间提醒**：那种提醒每几分钟复发一次，看多了就变成噪音。
+只保留真正到点的那一次。
+
+### ④ 一颗心
 
 9 个 `heart_*` 工具：心事本、约定本、分寸、复盘、自述、认人。
 如果之前装过 dsh-heart，**数据不用迁移**——路径完全一样，都是 `<DSH_HOME>/heart/`。
+
+### ⑤ 复读检测
+
+长上下文下模型会陷进"我要做 X"的空转，而且回合看起来还是成功的。
+每步扫一遍思考，检测到重复就往上下文塞一条提醒——**不折叠历史**，只是让它自己看见。
 
 ---
 
@@ -113,18 +140,25 @@ dsh plugin --profile <你的profile> add dsh-pipem
 
 ## 设置
 
-插件提供 Config schema，包含：
+插件提供 31 项 Config，**设置面板里全部能改**（DSH 设置 → 插件 → 哌甲酯），分六组：
 
-| 项 | 作用 |
+| 组 | 项 |
 |---|---|
-| `name` / `callUser` / `userGender` | 怎么称呼彼此 |
-| `memory` / `proactive` / `fork` | 记忆模式、主动程度、子会话是否继承 |
-| `digestChars` / `recentSummaries` | 常驻摘要塞多少 |
-| `reminderRatio` | 上下文用到多少时提醒复盘 |
-| `ta` / `untagged` | 认人：哪些账号是你 |
-| `timeZone` / `reviewHours` | 时区、复盘间隔 |
+| 基本 | `enabled` 总开关 |
+| Bash | `bashTool` / `bashPath` / `bashTimeoutMs` / `bashMaxTimeoutMs` |
+| 记账 | `ledgerTool` / `autoRemind` / `autoLog` / `autoCheck` / `autoCheckEvery` / `warnAtRatio` / `haltAtRatio` |
+| 压缩 | `compactionGuard` / `resumeChars` / `autoCompactAtHalt` / `reservedCompletionTokens` / `headroomTokens` / `officialThresholdRatio` |
+| 提醒 | `reviewHours` / `repetitionGuard` / `recentSummaries` / `llmAlpha` |
+| 心 | `heart` / `name` / `callUser` / `userGender` / `ta` / `memory` / `digestChars` / `timeZone` / `repetitionOptions` |
 
-设置面板 UI 还在做，目前改 `cordis.patch.yml` 的 `config` 段即可生效。
+几个值得单独说的：
+
+- `haltAtRatio`（默认 0.78）：到多少停手。`0` = 不停手。
+- `autoCompactAtHalt`（默认开）：停手后是否自动压缩。关掉就得手动压。
+- `reviewHours`（默认 20）：多久没复盘提醒一次。`0` = 不提醒。
+  提醒文案里写的是**真实间隔**，不是这个阈值。
+- `repetitionGuard`：**这一个开关目前同时罩着 7 个功能**——复读检测、78% 停手、
+  复盘提醒、压缩感知、周期 guard 注入、模型打分、自动压缩。关掉等于全关。
 
 ---
 
@@ -133,6 +167,7 @@ dsh plugin --profile <你的profile> add dsh-pipem
 - **不联网**。所有数据在本地，没有遥测。
 - **不提高模型能力**。它只是让已有的判断力用在对的地方。
 - **不强制**。所有工具你都可以不调，自动提醒也可以忽略——但你会发现忽略的代价。
+- **不改宿主代码**。只用 DSH 开放的扩展接口。
 
 ---
 

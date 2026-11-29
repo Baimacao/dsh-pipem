@@ -1,7 +1,7 @@
 {
   "name": "dsh-pipem",
-  "version": "0.1.0",
-  "description": "哌甲酯（dsh-pipem）：DSH 插件。把犯过的错记成可检索的 guard，动手前查、报完成前绑证据；工具失败时自动提醒；长上下文下检测复读；内置 bash 工具与一颗心（宪章 + 心事本）。可替代 dsh-ops、dsh-scar、dsh-heart、dsh-gitbash-shell。",
+  "version": "0.2.0",
+  "description": "哌甲酯（dsh-pipem）：DSH 插件。把犯过的错记成可检索的 guard，按错误类型挑出对口那条，动手前查、报完成前绑证据；工具失败自动提醒；上下文压缩四步循环（到阈值停手、写交接、压缩、补回注入）；检测思考复读；内置 bash 工具与一颗心（宪章 + 心事本）。可替代 dsh-ops、dsh-scar、dsh-heart、dsh-gitbash-shell。",
   "type": "module",
   "main": "./lib/index.js",
   "exports": {
@@ -34,6 +34,7 @@
   },
   "files": [
     "lib",
+    "tools",
     "cordis.patch.yml",
     "README.md",
     "AGENTS.md",

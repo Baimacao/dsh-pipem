@@ -137,7 +137,10 @@ for (const f of files) {
     if (!/logger\?\.(warn|info)/.test(body)) continue   // 空 catch 或只有注释，不算
     const wm = body.match(/logger\?\.(?:warn|info)\?\.\(\s*['"`]([^'"`]*)['"`]/)
     const msg = wm ? wm[1] : ''
-    const hasConsequence = /失败|不能用|不可用|失效|跳过|保持|退回|继续|不影响|已忽略|当作|降级|再试/.test(msg)
+    // 「说清后果」的词表。2026-11-29 补：原来没收「不压缩」这类否定式说法，
+    // 于是「本轮不压缩也不注入交接，下一步重试」这种已经说得很清楚的话被判成没说。
+    // 判据是「读者看完知道会怎样」，不是「用了哪个固定词」。
+    const hasConsequence = /失败|不能用|不可用|失效|跳过|保持|退回|继续|不影响|已忽略|当作|降级|再试|不压缩|不注入|不生效|没压成|未生效|不执行|会再试/.test(msg)
     if (!hasConsequence) {
       bCount++
       const line = src.slice(0, m.index).split('\n').length

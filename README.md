@@ -32,7 +32,7 @@ winget 工具链、预设变体、ops-adopt 全都没搬。
 
 ---
 
-## 五个核心机制
+## 六个核心机制
 
 ### ① 记账：动手前查，报完成前绑证据
 
@@ -81,6 +81,30 @@ pipem_stats   哪类错最多、哪条 guard 反复出现
 
 长上下文下模型会陷进"我要做 X"的空转，而且回合看起来还是成功的。
 每步扫一遍思考，检测到重复就往上下文塞一条提醒——**不折叠历史**，只是让它自己看见。
+
+### ⑥ 任务计划：目标 → 阶段 → 任务 → 待办
+
+```
+plan_view    看整棵树：目标、阶段、任务、待办、完成率
+plan_goal    设目标（树的顶端）
+plan_phase   加阶段（对应一个质点）
+plan_task    在阶段下加任务
+plan_todo    在任务下加待办
+plan_status  改状态（阶段/任务/待办任一层）
+```
+
+数据在 `<DSH_HOME>/heart/plan.json`，纯 JSON，可以直接手改。
+
+**阶段就是逆卡巴拉树的质点**：第 1 个阶段在最下面（Malkuth），第 10 个在最上面
+（Kether 王冠）。**从下往上走**，因为任务本来就从脚下开始。
+超过 10 个阶段时第 10 个位置吸收多出来的，树形不变。
+少于 10 个时剩下的位置画成空壳——空壳不是装饰，它让「还有多少没走」一眼可见。
+
+界面在侧栏「任务进度」图标，或主面板。状态只有四个值
+（`pending / in_progress / blocked / done`），待办只有勾上/没勾，**没有中间态**。
+完成率永远现算，不存字段——存了迟早和明细对不上。
+
+设计取舍写在 [docs/PLAN-DESIGN.md](./docs/PLAN-DESIGN.md)。
 
 ---
 
@@ -146,7 +170,7 @@ dsh plugin --profile <你的profile> add dsh-pipem
 |---|---|
 | 基本 | `enabled` 总开关 |
 | Bash | `bashTool` / `bashPath` / `bashTimeoutMs` / `bashMaxTimeoutMs` |
-| 记账 | `ledgerTool` / `autoRemind` / `autoLog` / `autoCheck` / `autoCheckEvery` / `warnAtRatio` / `haltAtRatio` |
+| 记账 | `ledgerTool` / `autoRemind` / `autoLog` / `autoCheck` / `autoCheckEvery` / `warnAtRatio` / `haltAtRatio` / `planTool` |
 | 压缩 | `compactionGuard` / `resumeChars` / `autoCompactAtHalt` / `reservedCompletionTokens` / `headroomTokens` / `officialThresholdRatio` |
 | 提醒 | `reviewHours` / `repetitionGuard` / `recentSummaries` / `llmAlpha` |
 | 心 | `heart` / `name` / `callUser` / `userGender` / `ta` / `memory` / `digestChars` / `timeZone` / `repetitionOptions` |

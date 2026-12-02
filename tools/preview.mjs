@@ -55,6 +55,8 @@ function styleToCss(obj) {
 //   2. 更早一点，useEffect 用 'e'+slot 做 key 但 slot 不前进，
 //      结果第一个 effect 执行后，后面所有 effect 都被当成「已跑过」跳过。
 // 判据：把 hook 的 key 打印出来，多次渲染必须是同一串。
+const PREVIEW_BOX = { w: Number(process.env.PIPEM_W || 340), h: Number(process.env.PIPEM_H || 520) }
+
 const R = {
   createElement(type, props, ...children) {
     return { type, props: props || {}, children: children.flat().filter((c) => c != null) }
@@ -89,10 +91,16 @@ const R = {
       bag[k] = {
         current: v === null || v === undefined
           ? {
+              // 组件算可用高的方式是：innerHeight - rect.top - reserved。
+              // 预览要让这个式子算出 H，就必须让 rect.top = innerHeight - H - reserved。
+              // 上一版给的是 PIPEM_VIEW - H，跟 innerHeight 不是同一个基准，
+              // 结果算出来 106px，被兜底抬到 200，量到的跟我想模拟的完全不是一回事。
               getBoundingClientRect() {
+                const reserved = 134
+                const ih = PREVIEW_BOX.h + 200   // 跟下面 defineProperty 的 innerHeight 保持一致
                 return {
                   width: W, height: H,
-                  top: Math.max(0, Number(process.env.PIPEM_VIEW || 900) - H),
+                  top: Math.max(0, ih - H - reserved),
                   left: 0, right: W, bottom: H, x: 0, y: 0,
                 }
               },
@@ -107,7 +115,6 @@ const R = {
 
 // 收集要注入的样式：拦截 ensureStyles 的 document 调用
 // 组件会用 ref.current.getBoundingClientRect() 量容器。
-const PREVIEW_BOX = { w: Number(process.env.PIPEM_W || 340), h: Number(process.env.PIPEM_H || 520) }
 globalThis.window = globalThis.window || {}
 Object.defineProperty(globalThis, 'innerHeight', { value: PREVIEW_BOX.h + 200, configurable: true })
 globalThis.ResizeObserver = function (cb) { return { observe() {}, disconnect() {} } }

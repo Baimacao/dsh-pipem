@@ -1,0 +1,79 @@
+<!doctype html><html><head><meta charset="utf-8">
+<title>空白均衡校验</title>
+<style>body{background:#0a0908;color:#cfc3a0;font-family:ui-monospace,Consolas,monospace;
+  font-size:13px;padding:12px;white-space:pre-wrap;line-height:1.6}
+.ok{color:#4fc48e}.bad{color:#f14c4c;font-weight:600}</style></head>
+<body><div id="out">running...</div>
+<script type="module">
+// 上留白必须等于下留白。这是 ta 说的「空白部分不均衡」。
+// 判据：|顶留白 - 底留白| <= 1px，三档宽度 × 1..10 阶段全要满足。
+const out = document.getElementById('out')
+const lines = []
+const ok = (s) => lines.push('ok   ' + s)
+const bad = (s) => lines.push('FAIL ' + s)
+
+const src = await (await fetch('/lib/client.js')).text()
+const all = src.split('\n')
+function fromMark(needle) {
+  const start = all.findIndex((l) => l.includes(needle))
+  if (start < 0) throw new Error('找不到 ' + needle)
+  if (!/[{\[]/.test(all[start])) return all[start]
+  let d = 0, i = start, seen = false
+  for (; i < all.length; i++) {
+    for (const ch of all[i]) {
+      if (ch === '{' || ch === '[') { d++; seen = true }
+      else if (ch === '}' || ch === ']') d--
+    }
+    if (seen && d === 0) break
+  }
+  return all.slice(start, i + 1).join('\n')
+}
+const layoutTree = new Function([
+  fromMark('const TREE_NODES = ['),
+  fromMark('const PILLAR_RATIO ='),
+  fromMark('function layoutTree('),
+  'return layoutTree',
+].join('\n'))()
+
+const BOXES = [{ w: 340, h: 500 }, { w: 415, h: 470 }, { w: 855, h: 860 }]
+let checked = 0, unbal = 0
+for (const B of BOXES) {
+  for (let n = 1; n <= 10; n++) {
+    const L = layoutTree(n, B)
+    if (!L.nodes.length) continue
+    const nTop = L.nodes[L.nodes.length - 1]   // 最上一行
+    const nBot = L.nodes[0]                    // 最下一行
+    // 顶留白：画布顶到最上节点顶
+    const padTop = nTop.y - L.radius
+    // 底留白：最下节点标签基线到画布底
+    const padBot = L.height - (nBot.y + L.labelGap)
+    checked++
+    const d = Math.abs(padBot - padTop)
+    if (d > 1) {
+      unbal++
+      if (unbal <= 5) lines.push('  ' + B.w + 'x' + B.h + ' ' + n + '阶段 顶' +
+        padTop.toFixed(1) + ' 底' + padBot.toFixed(1) + ' 差' + d.toFixed(1))
+    }
+  }
+}
+lines.push('检查 ' + checked + ' 个组合，不均衡 ' + unbal)
+if (unbal === 0) ok('上下留白严格对称（' + checked + ' 个组合）')
+else bad(unbal + ' 个组合上下不对称，差值最多 ' + '见上')
+
+// 另外确认：留白必须是非负的（不能溢出到画布外）
+let negative = 0
+for (const B of BOXES) {
+  for (let n = 1; n <= 10; n++) {
+    const L = layoutTree(n, B)
+    const nTop = L.nodes[L.nodes.length - 1]
+    if (nTop.y - L.radius < -0.5) negative++
+  }
+}
+if (negative === 0) ok('没有节点顶出画布')
+else bad(negative + ' 个组合节点顶出画布')
+
+const fails = lines.filter((l) => l.startsWith('FAIL')).length
+out.innerHTML = lines.map((l) => l.startsWith('FAIL')
+  ? '<span class="bad">' + l + '</span>' : '<span class="ok">' + l + '</span>').join('\n')
+  + '\n\n' + (fails === 0 ? '<span class="ok">全部通过</span>' : '<span class="bad">' + fails + ' 项失败</span>')
+</script></body></html>

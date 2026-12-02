@@ -1,0 +1,298 @@
+// 把 client.js 里的真实组件渲染成 HTML，写成一个静态页，
+// 然后用浏览器打开截图——这样不重启 DSH 也能看到视觉效果。
+//
+// 为什么要这个（2026-12-02）：上一轮我写了几百行 CSS 从没看过渲染结果，
+// 结果 CSS 压根没加载（ensureStyles 只在设置卡片里调），
+// 面板是无样式裸 HTML。汇报「做了设计」是假的。
+// 判据：这个工具产出的 HTML 里必须能看到 .pipem-shell 等类名对应的样式生效。
+import fs from 'node:fs'
+
+// 组件里有 setInterval 轮询，真 node 会因此永不退出。
+// 静态预览不需要轮询——一次性拿到数据就够。
+globalThis.setInterval = () => 0
+globalThis.clearInterval = () => {}
+
+const CLIENT = new URL('../lib/client.js', import.meta.url).pathname.replace(/^\//,'')
+const OUT = new URL('./preview.html', import.meta.url).pathname.replace(/^\//,'')
+
+const src = fs.readFileSync(CLIENT, 'utf8')
+
+// ── 一个能把 createElement 渲染成 HTML 字符串的极简 React ──
+let slot = 0
+const bag = {}
+
+function esc(v) {
+  return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+}
+
+const VOID = new Set(['input', 'br', 'hr', 'img', 'meta', 'link'])
+
+function styleToCss(obj) {
+  if (!obj) return ''
+  return Object.entries(obj)
+    .filter(([, v]) => v !== undefined && v !== null && v !== '')
+    .map(([k, v]) => {
+      const name = k.replace(/[A-Z]/g, (m) => '-' + m.toLowerCase())
+      return name + ':' + v
+    })
+    .join(';')
+}
+
+const R = {
+  createElement(type, props, ...children) {
+    return { type, props: props || {}, children: children.flat().filter((c) => c != null) }
+  },
+  useState(init) {
+    const k = slot++
+    if (!(k in bag)) bag[k] = typeof init === 'function' ? init() : init
+    return [bag[k], (v) => { bag[k] = v }]
+  },
+  useEffect(fn) {
+    const k = 'e' + slot
+    if (!(k in bag)) {
+      bag[k] = 1
+      try { fn() } catch (e) { /* 静态预览里 effect 失败不影响渲染 */ }
+    }
+  },
+  useRef(v) {
+    const k = 'r' + slot
+    if (!(k in bag)) bag[k] = { current: v }
+    return bag[k]
+  },
+  useMemo(fn) { return fn() },
+}
+
+// 收集要注入的样式：拦截 ensureStyles 的 document 调用
+let collectedCSS = ''
+const fakeDoc = {
+  getElementById: () => null,
+  head: { appendChild(el) { collectedCSS += el.textContent } },
+  createElement: () => ({ id: '', textContent: '' }),
+}
+
+let registered = null
+new Function('window', 'require', 'console', 'document', src)(
+  { __ModuleLoader__: { load(s) { registered = s } } },
+  (n) => (n === 'react' ? R : {}),
+  { log() {}, warn() {} },
+  fakeDoc,
+)
+const mod = registered.factory((n) => (n === 'react' ? R : {}))
+
+// 渲染成 HTML 字符串
+// 静态预览不联网：fetch 返回我们准备好的假数据
+// 惰性取：TREE/OVERVIEW 定义在后面，直接引用会撞 TDZ。
+// 用 globalThis 上的挂载点，等数据准备好再放进去。
+globalThis.fetch = async (url) => {
+  const u = String(url)
+  const isPlans = u.includes('plans')
+  const body = isPlans ? globalThis.__OVERVIEW : globalThis.__TREE
+  console.log('[fetch]', u, '-> plans?', isPlans, '有数据?', !!body)
+  return { json: async () => body || { error: 'preview data not ready' } }
+}
+
+function render(el) {
+  if (el == null) return ''
+  if (Array.isArray(el)) return el.map(render).join('')
+  if (typeof el === 'string' || typeof el === 'number') return esc(el)
+  if (typeof el !== 'object') return ''
+  if (typeof el.type === 'function') {
+    slot = 0
+    return render(el.type({ ...(el.props || {}), children: el.children }))
+  }
+  const p = el.props || {}
+  const tag = el.type
+  let attrs = ''
+  if (p.className) attrs += ` class="${esc(p.className)}"`
+  if (p.style) {
+    const css = styleToCss(p.style)
+    if (css) attrs += ` style="${esc(css)}"`
+  }
+  for (const [k, v] of Object.entries(p)) {
+    if (k === 'className' || k === 'style' || k === 'children') continue
+    if (v === undefined || v === null || v === false) continue
+    if (k === 'checked') { if (v) attrs += ' checked'; continue }
+    if (k.startsWith('on')) continue
+    if (typeof v === 'object') continue
+    attrs += ` ${k}="${esc(v)}"`
+  }
+  const inner = (el.children || []).map(render).join('')
+  if (VOID.has(tag)) return `<${tag}${attrs}>`
+  return `<${tag}${attrs}>${inner}</${tag}>`
+}
+
+// ── 注册拿到组件 ──
+const comps = {}
+const tabs = []
+const fakeSlots = {
+  inject(name, F) { return F() },
+  register(spec, comp) { comps[spec.name] = comp; return () => {} },
+}
+mod.apply({
+  slots: fakeSlots,
+  inject(deps, F) {
+    if (Array.isArray(deps) && deps.includes('sidebarRightTabs')) {
+      return F({ sidebarRightTabs: { register(spec) { tabs.push(spec); return () => {} } }, slots: fakeSlots })
+    }
+  },
+  effect(f) { return f() },
+  locale: { register() { return () => {} } },
+})
+
+// ── 假数据 ──
+function seal(i, over) {
+  const he = ['Malkuth','Yesod','Hod','Netzach','Tiferet','Gevurah','Chesed','Binah','Chokhmah','Kether'][i]
+  const zh = ['王国','基础','荣耀','胜利','美丽','严厉','慈悲','理解','智慧','王冠'][i]
+  return {
+    index: i, seal: { he, zh }, used: false, id: null, name: '', status: 'empty',
+    fruited: false, stats: { total: 0, done: 0, blocked: 0, inProgress: 0, pending: 0, ratio: 0 },
+    overflow: 0, tasks: [], ...over,
+  }
+}
+
+const TREE = {
+  goal: '把任务面板做成能一眼看懂进度的那种',
+  sessionId: 'session-469bbffacb97',
+  updatedAt: '2026-12-02T04:20:00.000Z',
+  stats: { total: 9, done: 4, blocked: 1, inProgress: 2, pending: 2, ratio: 4 / 9 },
+  seals: [
+    seal(0, { used: true, id: 'p1', name: '摸清现状', status: 'done', fruited: true,
+      stats: { total: 3, done: 3, blocked: 0, inProgress: 0, pending: 0, ratio: 1 },
+      tasks: [
+        { id: 't1', name: '查插槽注册', status: 'done', stats: { total: 1, done: 1, ratio: 1 },
+          todos: [{ id: 'd1', text: '确认 main 和 panellist 成对', done: true }] },
+        { id: 't2', name: '查样式注入', status: 'done', stats: { total: 2, done: 2, ratio: 1 },
+          todos: [{ id: 'd2', text: 'ensureStyles 有没有被调', done: true },
+                  { id: 'd3', text: '看渲染结果', done: true }] },
+      ] }),
+    seal(1, { used: true, id: 'p2', name: '定色板', status: 'done', fruited: true,
+      stats: { total: 2, done: 2, blocked: 0, inProgress: 0, pending: 0, ratio: 1 },
+      tasks: [{ id: 't1', name: '抽官方截图配色', status: 'done',
+        stats: { total: 2, done: 2, ratio: 1 },
+        todos: [{ id: 'd1', text: '锈橙 #ef9314', done: true },
+                { id: 'd2', text: '毒绿 #3f9c72', done: true }] }] }),
+    seal(2, { used: true, id: 'p3', name: '重画面板', status: 'in_progress', fruited: true,
+      stats: { total: 4, done: 2, blocked: 1, inProgress: 1, pending: 0, ratio: 0.5 },
+      tasks: [
+        { id: 't1', name: '树形外壳', status: 'in_progress',
+          stats: { total: 2, done: 1, ratio: 0.5 },
+          todos: [{ id: 'd1', text: '四角折角', done: true },
+                  { id: 'd2', text: '段式进度条', done: false }] },
+        { id: 't2', name: '楼层图', status: 'blocked',
+          stats: { total: 1, done: 0, blocked: 1, ratio: 0 },
+          todos: [{ id: 'd3', text: '排不下这么宽的十格', done: false }] },
+      ] }),
+    seal(3, { used: true, id: 'p4', name: '设置页迁移', status: 'pending', fruited: false,
+      stats: { total: 2, done: 0, blocked: 0, inProgress: 0, pending: 2, ratio: 0 },
+      tasks: [{ id: 't1', name: '六组分区', status: 'pending', stats: { total: 2, done: 0, ratio: 0 },
+        todos: [{ id: 'd1', text: '折叠', done: false }, { id: 'd2', text: '推杆', done: false }] }] }),
+    seal(4), seal(5), seal(6), seal(7), seal(8), seal(9),
+  ],
+}
+
+globalThis.__TREE = TREE
+globalThis.__OVERVIEW = {
+  __placeholder: true,
+}
+const OVERVIEW = {
+  items: [
+    { id: 'session-469bbffacb97', goal: '把任务面板做成能一眼看懂进度的那种',
+      updatedAt: '2026-12-02T04:20:00.000Z',
+      stats: { total: 9, done: 4, ratio: 4 / 9 }, fruited: [0, 1, 2], usedSeals: 4,
+      seals: TREE.seals },
+    { id: 'session-c1a2b3', goal: 'ICC 冒烟测试的 CRASHLOG-3 断言',
+      updatedAt: '2026-12-01T20:11:00.000Z',
+      stats: { total: 6, done: 6, ratio: 1 }, fruited: [0, 1, 2, 3], usedSeals: 5,
+      seals: [seal(0, { used: true, status: 'done', fruited: true }),
+              seal(1, { used: true, status: 'done', fruited: true }),
+              seal(2, { used: true, status: 'done', fruited: true }),
+              seal(3, { used: true, status: 'done', fruited: true }),
+              seal(4, { used: true, status: 'done', fruited: false }),
+              seal(5), seal(6), seal(7), seal(8), seal(9)] },
+    { id: 'session-deadbeef42', goal: '整理上游 dsh-world 的可学之处',
+      updatedAt: '2026-11-29T09:00:00.000Z',
+      stats: { total: 4, done: 0, ratio: 0 }, fruited: [], usedSeals: 1,
+      seals: [seal(0, { used: true, status: 'pending', fruited: false }),
+              seal(1), seal(2), seal(3), seal(4), seal(5), seal(6), seal(7), seal(8), seal(9)] },
+  ],
+  broken: [{ id: 'session-c0ffee', error: '不是合法 JSON' }],
+  brokenCount: 1,
+  total: 3,
+}
+
+globalThis.__OVERVIEW = OVERVIEW
+
+// ── 产出 HTML ──
+// 多帧渲染：第一帧组件只显示「读取中…」，useEffect 里 await fetch 之后
+// 状态才有值。所以同一组件连渲染两遍，第二遍就能看到真内容。
+async function renderFrames(comp, n = 4) {
+  // 每个组件要有自己的一份 hook 状态：不清空的话，
+  // 前一个组件的 effect 标记会让后一个组件的 effect 被跳过。
+  for (const k of Object.keys(bag)) delete bag[k]
+  let last = ''
+  for (let i = 0; i < n; i++) {
+    slot = 0
+    last = render(comp())
+    // 等微任务把 fetch 的 promise 跑完，状态才会被写上
+    await new Promise((r) => setTimeout(r, 0))
+  }
+  return last
+}
+
+const sessionHTML = await renderFrames(() => comps['sidebar.right.pane.tab']({ sessionId: 'x' }))
+const overviewHTML = await renderFrames(() => comps['main']({}))
+const detailHTML = await renderFrames(() => comps['sidebar.right.pane.tab']({ sessionId: 'x' }))
+
+// 设置卡片也要看——这一轮把它整个重画了，不看等于没做
+const FAKE_SCOPE = {
+  getSnapshot: () => ({ config: {
+    enabled: true, bashTool: true, bashPath: 'E:/Program Files/Git/bin/bash.exe',
+    bashTimeoutMs: 120000, bashMaxTimeoutMs: 600000,
+    ledgerTool: true, autoRemind: true, autoLog: true, autoCheck: true,
+    autoCheckEvery: 5, warnAtRatio: 0.7, haltAtRatio: 0.85,
+    heart: true, name: '鲸仔', callUser: '白马曹', memory: 'heart',
+    digestChars: 2500, timeZone: 'Asia/Shanghai', userGender: '男',
+    ta: 'qq:1807774957', repetitionOptions: '{}',
+    compactionGuard: true, resumeChars: 2500, autoCompactAtHalt: false,
+    reservedCompletionTokens: 8000, headroomTokens: 12000, officialThresholdRatio: 0.9,
+    reviewHours: 72, repetitionGuard: true, recentSummaries: 3, llmAlpha: false,
+  } }),
+  set: () => {},
+}
+const cardHTML = await renderFrames(() =>
+  comps['plugins.bundle.config']({ scope: FAKE_SCOPE, ctx: {}, t: (k) => k }))
+
+// 详情面板要手动塞一个 picked 状态才能看到——单独渲染 Detail
+// （它闭在 factory 里拿不到，所以靠点击态不好搞；这里用 CSS 强制显示那块）
+const page = `<!doctype html>
+<html lang="zh"><head><meta charset="utf-8">
+<title>pipem preview</title>
+<style>
+  html,body{margin:0;padding:0;background:#0E0C0A;color:#EDE6DA;
+    font-family:"Microsoft YaHei UI","Segoe UI",system-ui,sans-serif}
+  .wrap{display:grid;grid-template-columns:360px 340px 1fr;gap:0;height:100vh}
+  .col{border-right:1px solid #2E2823;overflow:auto;display:flex;flex-direction:column}
+  .lbl{position:sticky;top:0;z-index:9;background:#0E0C0A;border-bottom:1px solid #2E2823;
+    padding:8px 12px;font-size:10px;letter-spacing:.16em;color:#8A7F70;
+    font-family:ui-monospace,Consolas,monospace}
+  .host{padding:12px;flex:1;min-height:0}
+  .host-tight{padding:0}
+</style></head>
+<body>
+<div class="wrap">
+  <div class="col"><div class="lbl">OVERVIEW / 左侧栏总览</div><div class="host">${overviewHTML}</div></div>
+  <div class="col"><div class="lbl">SESSION / 右侧栏本对话</div><div class="host host-tight">${sessionHTML}</div></div>
+  <div class="col"><div class="lbl">SETTINGS / 设置卡片</div><div class="host">${cardHTML}</div></div>
+</div>
+</body></html>`
+
+// 把组件注入的 CSS 塞进 head
+const withCSS = page.replace('</style>', collectedCSS + '</style>')
+
+fs.writeFileSync(OUT, withCSS, 'utf8')
+console.log('写出:', OUT)
+console.log('样式长度:', collectedCSS.length, '字节')
+console.log('包含 .pipem-shell:', collectedCSS.includes('.pipem-shell'))
+console.log('包含 --pipem-rust:', collectedCSS.includes('--pipem-rust'))
+console.log('总览渲染:', overviewHTML.length, '字节')
+console.log('会话渲染:', sessionHTML.length, '字节')

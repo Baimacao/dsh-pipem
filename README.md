@@ -91,14 +91,20 @@ plan_phase   加阶段（对应一个质点）
 plan_task    在阶段下加任务
 plan_todo    在任务下加待办
 plan_status  改状态（阶段/任务/待办任一层）
+plan_link    连耦合关系：谁挡着谁（成环会被拒绝）
 ```
 
-数据在 `<DSH_HOME>/heart/plan.json`，纯 JSON，可以直接手改。
+数据在 `<DSH_HOME>/heart/plans/<会话id>.json`，每个会话一份，纯 JSON，可以直接手改。
+同一台机器上几个会话各记各的计划，互不覆盖。
 
 **阶段就是逆卡巴拉树的质点**：第 1 个阶段在最下面（Malkuth），第 10 个在最上面
 （Kether 王冠）。**从下往上走**，因为任务本来就从脚下开始。
 超过 10 个阶段时第 10 个位置吸收多出来的，树形不变。
-少于 10 个时剩下的位置画成空壳——空壳不是装饰，它让「还有多少没走」一眼可见。
+
+**只画实际走到的那几个**，没走到的不占位。生命之树本身是七层
+（Hod 和 Netzach 同层、Gevurah 和 Chesed 同层、Binah 和 Chokhmah 同层），
+所以十个阶段只占七行——这也是它能一屏放下的原因。
+两个阶段的计划就是两个节点，不会拖着八个空壳让人数哪个是真的。
 
 界面在侧栏「任务进度」图标，或主面板。状态只有四个值
 （`pending / in_progress / blocked / done`），待办只有勾上/没勾，**没有中间态**。
@@ -124,7 +130,7 @@ dsh plugin --profile <你的profile> add dsh-pipem
 
 **bash 工具由本插件提供，但它需要系统里真有 Git for Windows**（不打包，因为 380MB）。
 
-装好后工具表里应该有 13 个：4 个 `pipem_*` + 9 个 `heart_*`，加上 `bash`。
+装好后工具表里应该有 26 个：5 个 `pipem_*` + 9 个 `heart_*` + 7 个 `plan_*`，加上 `bash`。
 
 缺 Git 就让你的 AI 自己装：
 
@@ -164,7 +170,7 @@ dsh plugin --profile <你的profile> add dsh-pipem
 
 ## 设置
 
-插件提供 31 项 Config，**设置面板里全部能改**（DSH 设置 → 插件 → 哌甲酯），分六组：
+插件提供 32 项 Config，**设置面板里全部能改**（DSH 设置 → 插件 → 哌甲酯），分六组：
 
 | 组 | 项 |
 |---|---|

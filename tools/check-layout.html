@@ -1,39 +1,50 @@
 <!doctype html><html><head><meta charset="utf-8">
-<style>body{background:#0a0908;color:#cfc3a0;font-family:monospace;font-size:14px;padding:10px;white-space:pre-wrap}
-.ok{color:#4fc48e}.bad{color:#f14c4c;font-weight:600}</style>
-</head><body><div id="out">running...</div>
+<title>pipem 布局校验</title>
+<style>
+body{background:#0a0908;color:#cfc3a0;font-family:ui-monospace,Consolas,monospace;
+  font-size:13px;padding:12px;white-space:pre-wrap;line-height:1.55}
+.ok{color:#4fc48e}.bad{color:#f14c4c;font-weight:600}
+h1{font-size:13px;letter-spacing:.18em;color:#8a7f70;font-weight:400;margin:0 0 10px}
+</style>
+</head><body>
+<h1>PIPEM LAYOUT CHECK</h1>
+<div id="out">running...</div>
 <script type="module">
+// 在真浏览器里跑真布局函数，量真 bbox。
+//
+// 为什么必须在浏览器里量：要判「字有没有压住、有没有出界」，
+// 那取决于字体度量。node 里算出来的是估计值，不是证据。
+//
+// 这把尺子今天坏过三次，都记在这：
+//   1. getBBox() 不含 transform —— 忘了加平移，所有节点都被算成「以 0,0 为中心」
+//   2. 按行号抽取源码 —— 改一行行号就漂
+//   3. 「基线 + 整个字号」当降部 —— 实际降部只有约四分之一
+// 所以现在：按标记抽取、手动加平移、底边用真实 bbox。
 const out = document.getElementById('out')
 const lines = []
 const bad = (s) => lines.push('FAIL ' + s)
 const ok = (s) => lines.push('ok   ' + s)
 
-// 源码从 /client.js 直接取。
-// 之前要先把 client.js 拷成 client.js.txt 才跑得起来——那个拷贝不进版本库，
-// 于是「检查页能不能跑」取决于我记不记得先拷一次。这是典型的假通过入口：
-// 忘了拷就 404，页面显示 FETCH FAIL，谁也不会当它是绿的，但也没人再跑它。
-// 现在改成读 /client.js，路径只有一处。
-let src
-try { src = await (await fetch('/lib/client.js')).text() } catch (e) { out.textContent = 'FETCH FAIL ' + e; throw e }
-if (src.length < 1000) { out.textContent = 'SHORT ' + src.length + ' —— 取到的不是 client.js 源码'; throw new Error('short') }
-
-// 抽 [start, end) 行（1-based，含 end）
-function lines1(a, b) { return src.split('\n').slice(a - 1, b).join('\n') }
+function done() {
+  const fails = lines.filter((l) => l.startsWith('FAIL')).length
+  out.innerHTML = lines.map((l) => l.startsWith('FAIL')
+    ? '<span class="bad">' + l + '</span>'
+    : '<span class="ok">' + l + '</span>').join('\n')
+    + '\n\n' + (fails === 0
+      ? '<span class="ok">全部通过（' + lines.length + ' 项断言）</span>'
+      : '<span class="bad">' + fails + ' / ' + lines.length + ' 项失败</span>')
+}
 
 try {
-  // 按标记抽取，不用行号。行号每改一次就漂，这已经不是第一次因为行号失效
-  // 而误报「检查通过」了——尺子自己得先稳住。
+  const src = await (await fetch('/lib/client.js')).text()
+  if (src.length < 1000) throw new Error('取到的不是 client.js，只有 ' + src.length + ' 字节')
+
+  // 按标记抽取，不用行号
   const all = src.split('\n')
-  const findLine = (needle) => {
-    const i = all.findIndex((l) => l.includes(needle))
-    if (i < 0) throw new Error('找不到标记: ' + needle)
-    return i
-  }
-  // 从某行起，数到花括号配平为止。
-  // 没有花括号的单行 const（TREE_W = 100）只取那一行。
   function fromMark(needle) {
-    const start = findLine(needle)
-    if (!/[{[]/.test(all[start])) return all[start]
+    const start = all.findIndex((l) => l.includes(needle))
+    if (start < 0) throw new Error('找不到标记: ' + needle)
+    if (!/[{\[]/.test(all[start])) return all[start]
     let depth = 0, i = start, seen = false
     for (; i < all.length; i++) {
       for (const ch of all[i]) {
@@ -47,12 +58,10 @@ try {
   }
   const code = [
     fromMark('const TREE_NODES = ['),
-    fromMark('const TREE_W ='),
     fromMark('const PILLAR_RATIO ='),
     fromMark('function layoutTree('),
     'return layoutTree',
   ].join('\n')
-  if (!/const TREE_W/.test(code)) throw new Error('抽取结果里没有 TREE_W')
   const layoutTree = new Function(code)()
 
   const NS = 'http://www.w3.org/2000/svg'
@@ -60,86 +69,100 @@ try {
   svg.setAttribute('style', 'position:absolute;left:-9999px;top:0')
   document.body.appendChild(svg)
   const FONT = 'ui-monospace, "Cascadia Mono", Consolas, monospace'
-  const SCALE = 3.4   // 340px 宽 / viewBox 100
   let cand = 0, hit = 0
 
-  for (const n of [1,2,3,4,5,6,7,8,9,10]) {
-    const L = layoutTree(n)
-    while (svg.firstChild) svg.removeChild(svg.firstChild)
-    svg.setAttribute('viewBox', '0 0 ' + L.width + ' ' + L.height)
-    svg.setAttribute('width', String(L.width * SCALE))
-    svg.setAttribute('height', String(L.height * SCALE))
+  const BOXES = [
+    { w: 340, h: 500, name: '窄栏340' },
+    { w: 520, h: 700, name: '中栏520' },
+    { w: 855, h: 860, name: '宽栏855' },
+  ]
 
-    const boxes = []
-    for (const nd of L.nodes) {
-      cand++
-      const fs = nd.he.length > 7 ? L.font.latinLong : nd.he.length > 5 ? L.font.latin * 0.9 : L.font.latin
-      const g = document.createElementNS(NS, 'g')
-      g.setAttribute('transform', 'translate(' + nd.x + ' ' + nd.y + ')')
-      const t = document.createElementNS(NS, 'text')
-      t.setAttribute('x', 0); t.setAttribute('y', L.labelGap)
-      t.setAttribute('text-anchor', 'middle')
-      t.setAttribute('font-size', String(fs))
-      t.setAttribute('font-family', FONT)
-      t.textContent = nd.he.toUpperCase()
-      g.appendChild(t); svg.appendChild(g)
-      // getBBox() 返回的是元素自己坐标系里的框，**不含 transform**。
-      // 第一版忘了加平移，于是每个标签都被算成「以 0,0 为中心」，
-      // 左半边的全报「横向出界」、上下相邻的全报「重叠」——全是尺子的错，
-      // 不是布局的错。判据：Malkuth 的 x 是 50（画布中线），
-      // 如果量出来的框中心还在 0，那就是没加平移。
-      const b = t.getBBox()
-      if (b.width > 0) hit++
-      boxes.push({
-        he: nd.he,
-        x0: nd.x + b.x, x1: nd.x + b.x + b.width,
-        y0: nd.y + b.y, y1: nd.y + b.y + b.height,
-      })
-    }
+  for (const B of BOXES) {
+    for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
+      const L = layoutTree(n, { w: B.w, h: B.h })
+      while (svg.firstChild) svg.removeChild(svg.firstChild)
+      svg.setAttribute('viewBox', '0 0 ' + L.width + ' ' + L.height)
+      svg.setAttribute('width', L.width)
+      svg.setAttribute('height', L.height)
 
-    for (const b of boxes)
-      if (b.x0 < 0 || b.x1 > L.width) bad(n + '阶段 ' + b.he + ' 横向出界 [' + b.x0.toFixed(1) + ',' + b.x1.toFixed(1) + ']')
+      if (Math.abs(L.width - B.w) > 1) bad(B.name + ' ' + n + '行 画布宽 ' + L.width + ' ≠ 容器宽 ' + B.w + '（会触发缩放）')
 
-    for (let i = 0; i < boxes.length; i++)
-      for (let j = i + 1; j < boxes.length; j++) {
-        const a = boxes[i], c = boxes[j]
-        const ox = Math.min(a.x1, c.x1) - Math.max(a.x0, c.x0)
-        const oy = Math.min(a.y1, c.y1) - Math.max(a.y0, c.y0)
-        if (ox > 0 && oy > 0) bad(n + '阶段 ' + a.he + ' 与 ' + c.he + ' 标签重叠 ' + ox.toFixed(1) + 'x' + oy.toFixed(1))
+      const boxes = []
+      for (const nd of L.nodes) {
+        cand++
+        // 必须跟 TreeNode 里的算法一模一样，否则量的不是真东西
+        const fs = nd.he.length > 7 ? L.font.latinLong
+          : nd.he.length > 5 ? Math.max(L.font.latinLong, L.font.latin * 0.9) : L.font.latin
+        const g = document.createElementNS(NS, 'g')
+        g.setAttribute('transform', 'translate(' + nd.x + ' ' + nd.y + ')')
+        const t = document.createElementNS(NS, 'text')
+        t.setAttribute('x', 0); t.setAttribute('y', L.labelGap)
+        t.setAttribute('text-anchor', 'middle')
+        t.setAttribute('font-size', String(fs))
+        t.setAttribute('font-family', FONT)
+        t.textContent = nd.he.toUpperCase()
+        g.appendChild(t); svg.appendChild(g)
+        const bb = t.getBBox()
+        if (bb.width > 0) hit++
+        boxes.push({
+          he: nd.he, fs,
+          x0: nd.x + bb.x, x1: nd.x + bb.x + bb.width,
+          y0: nd.y + bb.y, y1: nd.y + bb.y + bb.height,
+        })
       }
 
-    for (const nd of L.nodes) {
-      if (nd.y - L.radius < 0) bad(n + '阶段 ' + nd.he + ' 圈顶出界')
-    }
-    // 底边用真实 bbox 判断，不用公式。
-    // 之前写成「基线 + 整个字号」，等于把字号全当降部，
-    // 实际降部只有约四分之一——于是所有节点都被误报「标签底出界」。
-    // 这已经是这把尺子第三次自己坏掉（另两次：忘了加 transform、行号漂移）。
-    let lowest = 0
-    for (const b of boxes) lowest = Math.max(lowest, b.y1)
-    if (lowest > L.height + 0.5) bad(n + '阶段 最低字底 ' + lowest.toFixed(1) + ' 超出画布 ' + L.height)
+      for (const b of boxes) {
+        if (b.x0 < -0.5 || b.x1 > L.width + 0.5)
+          bad(B.name + ' ' + n + '行 ' + b.he + ' 横向出界 [' + b.x0.toFixed(0) + ',' + b.x1.toFixed(0) + '] 画布 0..' + L.width)
+        if (b.fs < 10) bad(B.name + ' ' + n + '行 ' + b.he + ' 字号 ' + b.fs.toFixed(1) + 'px < 10px')
+      }
 
-    const px = L.font.latin * SCALE
-    if (px < 11) bad(n + '阶段 拉丁名 ' + px.toFixed(1) + 'px < 11px')
-    ok(n + '阶段 ' + L.rows + '行 h=' + L.height + ' 字=' + px.toFixed(1) + 'px 行高=' + (L.rowGap * SCALE).toFixed(0) + 'px')
+      for (let i = 0; i < boxes.length; i++) {
+        for (let j = i + 1; j < boxes.length; j++) {
+          const a = boxes[i], c = boxes[j]
+          const ox = Math.min(a.x1, c.x1) - Math.max(a.x0, c.x0)
+          const oy = Math.min(a.y1, c.y1) - Math.max(a.y0, c.y0)
+          if (ox > 0.5 && oy > 0.5)
+            bad(B.name + ' ' + n + '行 ' + a.he + ' 与 ' + c.he + ' 重叠 ' + ox.toFixed(0) + 'x' + oy.toFixed(0))
+        }
+      }
+
+      for (const nd of L.nodes) {
+        if (nd.y - L.radius < -0.5) bad(B.name + ' ' + n + '行 ' + nd.he + ' 节点顶出界 ' + (nd.y - L.radius).toFixed(1))
+        if (nd.x - L.radius < -0.5 || nd.x + L.radius > L.width + 0.5)
+          bad(B.name + ' ' + n + '行 ' + nd.he + ' 圈横向出界')
+      }
+
+      // 核心要求：一页放得下
+      if (L.overflow) bad(B.name + ' ' + n + '行 内容 ' + L.contentH.toFixed(0) + ' > 可用 ' + B.h + '，一页放不下')
+      if (L.height + 0.5 < L.contentH) bad(B.name + ' ' + n + '行 画布高 ' + L.height + ' < 内容高 ' + L.contentH.toFixed(0) + '，底部会被裁')
+
+      // 最低那个标签的底边不能超出画布
+      if (boxes.length) {
+        const lowest = Math.max.apply(null, boxes.map((b) => b.y1))
+        if (lowest > L.height + 0.5) bad(B.name + ' ' + n + '行 最低字底 ' + lowest.toFixed(0) + ' 超出画布 ' + L.height.toFixed(0))
+      }
+    }
+    const L1 = layoutTree(1, { w: B.w, h: B.h })
+    const L10 = layoutTree(10, { w: B.w, h: B.h })
+    ok(B.name + ' 1行 r' + L1.radius.toFixed(0) + '/字' + L1.font.latin.toFixed(0) + 'px'
+      + ' | 10行 r' + L10.radius.toFixed(0) + '/字' + L10.font.latin.toFixed(0) + 'px'
+      + ' 内容' + L10.contentH.toFixed(0) + '≤' + B.h)
   }
 
-  // 尺寸随行数增长：这条是「动态」的定义
-  const h1 = layoutTree(1).height, h5 = layoutTree(5).height, h10 = layoutTree(10).height
-  if (!(h1 < h5 && h5 < h10)) bad('画布高没随行数增长 ' + h1 + '/' + h5 + '/' + h10)
-  else ok('画布高随行数增长 ' + h1 + ' < ' + h5 + ' < ' + h10)
-  // 字号不随行数变：这条防的是「塞不下就把字调小」
-  const f1 = layoutTree(1).font.latin, f10 = layoutTree(10).font.latin
-  if (Math.abs(f1 - f10) > 1e-9) bad('字号随行数变了 ' + f1 + ' vs ' + f10 + '（那就是关怀模式）')
-  else ok('字号不随行数变（' + f1.toFixed(2) + '），扩的是画布不是缩字')
+  const dyn = [1, 3, 6, 10].every((n) => layoutTree(n, { w: 340, h: 500 }).nodes.length === n)
+  if (dyn) ok('节点数严格等于阶段数（1/3/6/10 全对）')
+  else bad('节点数跟阶段数不一致，动态渲染没生效')
 
-  const fails = lines.filter(l => l.startsWith('FAIL')).length
-  out.innerHTML = lines.map(l => l.startsWith('FAIL')
-    ? '<span class="bad">' + l + '</span>' : '<span class="ok">' + l + '</span>').join('\n')
-    + '\n\n候选 ' + cand + ' 个标签，量到 bbox 的 ' + hit + ' 个'
-    + '\n' + (fails === 0
-      ? '<span class="ok">全部通过（' + lines.length + ' 项）</span>'
-      : '<span class="bad">' + fails + ' 项失败</span>')
+  const rNarrow = layoutTree(10, { w: 340, h: 500 }).radius
+  const rWide = layoutTree(10, { w: 855, h: 860 }).radius
+  if (rWide > rNarrow) ok('宽栏 10 行半径 ' + rWide.toFixed(0) + ' > 窄栏 ' + rNarrow.toFixed(0) + '，随容器自适应')
+  else bad('宽栏没比窄栏宽松，等于没按容器自适应')
+
+  lines.push('')
+  lines.push('候选 ' + cand + ' 个标签，量到 bbox 的 ' + hit + ' 个')
+  if (hit === 0) lines.push('FAIL 一个都没量到，尺子坏了')
+  done()
 } catch (e) {
   out.textContent = 'THROW: ' + e.message + '\n' + (e.stack || '')
 }

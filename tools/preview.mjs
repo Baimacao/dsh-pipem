@@ -46,31 +46,66 @@ function styleToCss(obj) {
     .join(';')
 }
 
+// Hook 桩。**每个 hook 都必须占一个稳定的序号**，顺序在多次渲染之间一致，
+// 这是 React 的硬规则，预览器也得守。
+//
+// 今天踩的两个坑都出在这里：
+//   1. 一开始 useRef 不占序号，于是它后面的 useState 全部错位，
+//      整个面板渲染成「还没有计划」——数据明明 fetch 到了。
+//   2. 更早一点，useEffect 用 'e'+slot 做 key 但 slot 不前进，
+//      结果第一个 effect 执行后，后面所有 effect 都被当成「已跑过」跳过。
+// 判据：把 hook 的 key 打印出来，多次渲染必须是同一串。
 const R = {
   createElement(type, props, ...children) {
     return { type, props: props || {}, children: children.flat().filter((c) => c != null) }
   },
   useState(init) {
-    const k = slot++
+    const k = 's' + slot++
     if (!(k in bag)) bag[k] = typeof init === 'function' ? init() : init
     return [bag[k], (v) => { bag[k] = v }]
   },
   useEffect(fn) {
-    const k = 'e' + slot
+    const k = 'e' + slot++
     if (!(k in bag)) {
       bag[k] = 1
-      try { fn() } catch (e) { /* 静态预览里 effect 失败不影响渲染 */ }
+      // 不吞异常。上一版这里静默 catch，于是「面板渲染成空的」
+      // 完全看不出是 effect 里炸了——我查了三轮才怀疑到测量那段。
+      try { fn() } catch (e) { console.error('[effect 抛错]', e && e.message) }
     }
   },
   useRef(v) {
-    const k = 'r' + slot
-    if (!(k in bag)) bag[k] = { current: v }
+    const k = 'r' + slot++
+    if (!(k in bag)) {
+      // 组件把 ref 挂在容器上然后量它；预览没有真实 DOM，给个假元素。
+      // 初始值不是 null 的（比如 useRef(0) 存定时器）就保持原值。
+      const W = Number(process.env.PIPEM_W || 340)
+      const H = Number(process.env.PIPEM_H || 520)
+      bag[k] = {
+        current: v === null || v === undefined
+          ? {
+              getBoundingClientRect() {
+                return {
+                  width: W, height: H,
+                  top: Math.max(0, Number(process.env.PIPEM_VIEW || 900) - H),
+                  left: 0, right: W, bottom: H, x: 0, y: 0,
+                }
+              },
+            }
+          : v,
+      }
+    }
     return bag[k]
   },
   useMemo(fn) { return fn() },
 }
 
 // 收集要注入的样式：拦截 ensureStyles 的 document 调用
+// 组件会用 ref.current.getBoundingClientRect() 量容器。
+const PREVIEW_BOX = { w: Number(process.env.PIPEM_W || 340), h: Number(process.env.PIPEM_H || 520) }
+globalThis.window = globalThis.window || {}
+Object.defineProperty(globalThis, 'innerHeight', { value: PREVIEW_BOX.h + 200, configurable: true })
+globalThis.ResizeObserver = function (cb) { return { observe() {}, disconnect() {} } }
+
 let collectedCSS = ''
 const fakeDoc = {
   getElementById: () => null,
@@ -309,7 +344,9 @@ async function renderFrames(comp, n = 4) {
 
 const USE_FULL = process.argv.includes('--full')
 if (USE_FULL) globalThis.__TREE = TREE_FULL
+globalThis.__TREE = TREE
 const sessionHTML = await renderFrames(() => comps['sidebar.right.pane.tab']({ sessionId: 'x' }))
+if (process.env.DBG) console.log('SESSION LEN', sessionHTML.length)
 const detailHTML2 = null
 const overviewHTML = await renderFrames(() => comps['main']({}))
 const detailHTML = await renderFrames(() => comps['sidebar.right.pane.tab']({ sessionId: 'x' }))

@@ -62,6 +62,12 @@ const R = {
   useState(init) {
     const k = 's' + slot++
     if (!(k in bag)) bag[k] = typeof init === 'function' ? init() : init
+    // 预览钩子：环境变量 PIPEM_HOVER 可以强制某个 state 变成指定值，
+    // 用来静态渲染出「悬停时」的样子。没有这个就只能靠人肉悬停截图，
+    // 而我要能在自动检查里断言 tooltip 真的渲染了。
+    if (process.env.PIPEM_HOVER && k === process.env.PIPEM_HOVER_SLOT) {
+      bag[k] = process.env.PIPEM_HOVER
+    }
     return [bag[k], (v) => { bag[k] = v }]
   },
   useEffect(fn) {
@@ -342,9 +348,13 @@ async function renderFrames(comp, n = 4) {
   return last
 }
 
-const USE_FULL = process.argv.includes('--full')
-if (USE_FULL) globalThis.__TREE = TREE_FULL
-globalThis.__TREE = TREE
+const USE_FULL = process.argv.includes('--full') || !!process.env.PIPEM_FULL
+// 这里只能有一个赋值。上一版在 IF 后面又无条件赋了一次 TREE，
+// 于是 --full 永远被覆盖回 4 阶段的样例——我拿它生成的「满树预览」
+// 其实是旧数据，还盯着它判断过布局。
+// 悬停演示：PIPEM_HOVER=p3 时让第一个 seal 的节点呈现 hover 态。
+// 静态页没法真悬停，所以直接把 hover 初值塞進 bag 里第一个匹配的 state。
+globalThis.__TREE = USE_FULL ? TREE_FULL : TREE
 const sessionHTML = await renderFrames(() => comps['sidebar.right.pane.tab']({ sessionId: 'x' }))
 if (process.env.DBG) console.log('SESSION LEN', sessionHTML.length)
 const detailHTML2 = null

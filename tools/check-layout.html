@@ -8,9 +8,14 @@ const lines = []
 const bad = (s) => lines.push('FAIL ' + s)
 const ok = (s) => lines.push('ok   ' + s)
 
+// 源码从 /client.js 直接取。
+// 之前要先把 client.js 拷成 client.js.txt 才跑得起来——那个拷贝不进版本库，
+// 于是「检查页能不能跑」取决于我记不记得先拷一次。这是典型的假通过入口：
+// 忘了拷就 404，页面显示 FETCH FAIL，谁也不会当它是绿的，但也没人再跑它。
+// 现在改成读 /client.js，路径只有一处。
 let src
-try { src = await (await fetch('/client.js.txt')).text() } catch (e) { out.textContent = 'FETCH FAIL ' + e; throw e }
-if (src.length < 1000) { out.textContent = 'SHORT ' + src.length; throw new Error('short') }
+try { src = await (await fetch('/lib/client.js')).text() } catch (e) { out.textContent = 'FETCH FAIL ' + e; throw e }
+if (src.length < 1000) { out.textContent = 'SHORT ' + src.length + ' —— 取到的不是 client.js 源码'; throw new Error('short') }
 
 // 抽 [start, end) 行（1-based，含 end）
 function lines1(a, b) { return src.split('\n').slice(a - 1, b).join('\n') }

@@ -1,0 +1,28 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>html,body{margin:0;background:#0a0908;color:#cfc3a0;font-family:monospace;font-size:12px}
+#r{padding:8px;white-space:pre-wrap}</style></head><body><div id="r">...</div>
+<iframe id="f" src="/live.html" style="width:1400px;height:900px"></iframe>
+<script>
+document.getElementById('f').onload = () => {
+  const d = document.getElementById('f').contentDocument
+  const w = document.getElementById('f').contentWindow
+  const out = []
+  const svg = d.querySelector('.pipem-tree-wrap svg[viewBox]')
+  if (!svg) { document.getElementById('r').textContent = 'no svg'; return }
+  const r = svg.getBoundingClientRect()
+  out.push('svg box: ' + r.width.toFixed(1) + ' x ' + r.height.toFixed(1))
+  out.push('viewBox: ' + svg.getAttribute('viewBox'))
+  out.push('par (attr): ' + svg.getAttribute('preserveAspectRatio'))
+  out.push('par (prop): ' + svg.preserveAspectRatio.baseVal.align + ' / ' + svg.preserveAspectRatio.baseVal.meetOrSlice)
+  // 算一下实际缩放比
+  const vb = svg.getAttribute('viewBox').split(/\s+/).map(Number)
+  out.push('scaleX: ' + (r.width / vb[2]).toFixed(3) + '  scaleY: ' + (r.height / vb[3]).toFixed(3))
+  // 取一个节点的实际屏幕位置，反推它用的是哪个缩放
+  const g = svg.querySelector('g[role=button]')
+  if (g) {
+    const m = g.getCTM()
+    out.push('first g CTM scale: ' + m.a.toFixed(3) + ' , ' + m.d.toFixed(3))
+  }
+  document.getElementById('r').textContent = out.join('\n')
+}
+</script></body></html>

@@ -1,0 +1,119 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>
+html,body{margin:0;background:#0a0908;color:#cfc3a0;
+  font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+#res{padding:10px;white-space:pre-wrap;line-height:1.55}
+.ok{color:#4fc48e}.bad{color:#f14c4c;font-weight:600}
+#stage{position:relative;width:415px;height:846px;display:flex;flex-direction:column;
+  border:1px solid #333;margin:8px}
+</style></head>
+<body><div id="res">running...</div>
+<div id="stage"></div>
+<script type="module">
+// 把 preview.html 里真实渲染出来的面板塞进一个定高容器，
+// 用真实 DOM 量树框和容器，看空白到底占多少。
+//
+// 为什么不再靠截图：前面截图被别的窗口挡住、被缓存误导、被媒体播放器覆盖，
+// 浪费了四轮。几何问题就该用几何量，不该用眼睛。
+const res = document.getElementById('res')
+const stage = document.getElementById('stage')
+const lines = []
+const ok = (s) => lines.push('ok   ' + s)
+const bad = (s) => lines.push('FAIL ' + s)
+const show = () => {
+  const n = lines.filter((l) => l.startsWith('FAIL')).length
+  res.innerHTML = lines.map((l) => l.startsWith('FAIL')
+    ? '<span class="bad">' + l + '</span>' : '<span class="ok">' + l + '</span>').join('\n')
+    + '\n\n' + (n === 0 ? '<span class="ok">全部通过（' + lines.length + ' 项）</span>'
+                       : '<span class="bad">' + n + ' 项失败</span>')
+}
+
+// 从 preview.html 里取出 session 那一列
+const html = await (await fetch('/live.html')).text()
+const doc = new DOMParser().parseFromString(html, 'text/html')
+const host = doc.querySelector('.host-tight') || doc.querySelectorAll('.host')[1]
+if (!host) { bad('preview.html 里找不到 session 面板'); show(); throw new Error('no host') }
+
+const shell = host.querySelector('.pipem-shell')
+if (!shell) { bad('session 面板里没有 .pipem-shell'); show(); throw new Error('no shell') }
+
+// 塞进定高容器，让它按真实 flex 链布局
+stage.innerHTML = ''
+stage.appendChild(document.importNode(shell, true))
+await new Promise((r) => setTimeout(r, 200))
+await new Promise((r) => requestAnimationFrame(r))
+
+const bd = stage.querySelector('.pipem-bd-tree')
+const wrap = stage.querySelector('.pipem-tree-wrap')
+const svg = wrap && wrap.querySelector('svg')
+if (!bd || !wrap || !svg) {
+  bad('找不到 bd / tree-wrap / svg —— bd=' + !!bd + ' wrap=' + !!wrap + ' svg=' + !!svg)
+  show(); throw new Error('missing')
+}
+
+const bdR = bd.getBoundingClientRect()
+const wrapR = wrap.getBoundingClientRect()
+const svgR = svg.getBoundingClientRect()
+lines.push('容器 .pipem-bd-tree 高: ' + bdR.height.toFixed(0))
+lines.push('树框 .pipem-tree-wrap 高: ' + wrapR.height.toFixed(0))
+lines.push('SVG 高: ' + svgR.height.toFixed(0) + '  宽: ' + svgR.width.toFixed(0))
+lines.push('SVG viewBox: ' + svg.getAttribute('viewBox'))
+
+// 断言 1：树框必须撑满 bd 里剩下的空间（不能只占上半截）
+// 只算「树以外」的兄弟元素。上一版把 .pipem-tip（绝对定位浮层）也算进去了，
+// 还把 gap 乘错，导致「可用空间」偏小、占用率虚高到 100%——
+// 而真实情况是 520/731=71%。测量本身又坏了一次。
+const others = Array.from(bd.children)
+  .filter((c) => !c.classList.contains('pipem-tree-wrap') && !c.classList.contains('pipem-tip'))
+  .reduce((a, c) => a + c.getBoundingClientRect().height, 0)
+const cs = getComputedStyle(bd)
+const padY = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom)
+const gaps = parseFloat(cs.rowGap || cs.gap || '0') || 0
+// 参与布局的兄弟（排除绝对定位的浮层）
+const flowKids = Array.from(bd.children).filter(
+  (c) => !c.classList.contains('pipem-tip') &&
+         getComputedStyle(c).position !== 'absolute')
+const availForTree = bdR.height - padY - others - gaps * Math.max(0, flowKids.length - 1)
+lines.push('bd 内其他元素占 ' + others.toFixed(0) + 'px，树可用约 ' + availForTree.toFixed(0) + 'px')
+// 把每个兄弟元素的高度都列出来——不然「211px 是谁占的」只能猜
+for (const c of Array.from(bd.children)) {
+  if (c.classList.contains('pipem-tree-wrap')) continue
+  const b = c.getBoundingClientRect()
+  const pos = getComputedStyle(c).position
+  lines.push('   ' + c.className.split(' ')[0] + ' ' + b.height.toFixed(0) + 'px (' + pos + ')')
+}
+const fillRatio = wrapR.height / availForTree
+lines.push('树框占可用空间: ' + (fillRatio * 100).toFixed(0) + '%')
+if (fillRatio > 0.9) ok('树框撑满可用空间（' + (fillRatio * 100).toFixed(0) + '%）')
+else bad('树框只占 ' + (fillRatio * 100).toFixed(0) + '%，下面会空一块')
+
+// 断言 2：SVG 必须等于树框尺寸（viewBox = 容器像素，不缩放）
+if (Math.abs(svgR.height - wrapR.height) < 2 && Math.abs(svgR.width - wrapR.width) < 2) {
+  ok('SVG 尺寸等于容器（1 单位 = 1px，没有二次缩放）')
+} else {
+  bad('SVG ' + svgR.width.toFixed(0) + 'x' + svgR.height.toFixed(0) +
+      ' 不等于树框 ' + wrapR.width.toFixed(0) + 'x' + wrapR.height.toFixed(0))
+}
+
+// 断言 3：真实 DOM 里量节点，上下留白对称
+const nodesG = svg.querySelectorAll('g[role=button]')
+lines.push('节点数: ' + nodesG.length)
+if (nodesG.length >= 2) {
+  const rects = Array.from(nodesG).map((g) => {
+    const b = g.getBoundingClientRect()
+    return { top: b.top, bottom: b.bottom }
+  })
+  const svgTop = svgR.top, svgBottom = svgR.bottom
+  const padTop = Math.min.apply(null, rects.map((r) => r.top)) - svgTop
+  const padBot = svgBottom - Math.max.apply(null, rects.map((r) => r.bottom))
+  lines.push('真实上下留白: 顶 ' + padTop.toFixed(1) + '  底 ' + padBot.toFixed(1))
+  if (Math.abs(padBot - padTop) <= 2) ok('上下留白对称（差 ' + Math.abs(padBot - padTop).toFixed(1) + 'px）')
+  else bad('上下不对称，差 ' + Math.abs(padBot - padTop).toFixed(1) + 'px')
+}
+
+// 断言 4：树不能出界
+if (wrapR.bottom <= bdR.bottom + 1) ok('树框没超出内容区')
+else bad('树框超出内容区 ' + (wrapR.bottom - bdR.bottom).toFixed(0) + 'px')
+
+show()
+</script></body></html>

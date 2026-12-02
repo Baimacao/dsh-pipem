@@ -1,0 +1,120 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>body{background:#0a0908;color:#cfc3a0;font-family:ui-monospace,Consolas,monospace;
+  font-size:12.5px;padding:10px;white-space:pre-wrap;line-height:1.55}
+.ok{color:#4fc48e}.bad{color:#f14c4c;font-weight:600}
+iframe{width:1200px;height:700px;border:1px solid #333}</style></head>
+<body><div id="res">running...</div>
+<iframe id="f" src="/full10.html"></iframe>
+<script type="module">
+// 两个断言，都量真实几何：
+//   1. 可信点必须在它那个标签的右端外侧，不能压在字上
+//   2. 连线的 strokeDasharray 周期必须等于动画位移（--pipem-dash）
+// 这两条都是 ta 指出来的毛病，光看截图判断不了「差几个像素」。
+const res = document.getElementById('res')
+const f = document.getElementById('f')
+const lines = []
+const ok = (s) => lines.push('ok   ' + s)
+const bad = (s) => lines.push('FAIL ' + s)
+const show = () => {
+  const n = lines.filter((l) => l.startsWith('FAIL')).length
+  res.innerHTML = lines.map((l) => l.startsWith('FAIL')
+    ? '<span class="bad">' + l + '</span>' : '<span class="ok">' + l + '</span>').join('\n')
+    + '\n\n' + (n === 0 ? '<span class="ok">全部通过（' + lines.length + ' 项）</span>'
+                       : '<span class="bad">' + n + ' 项失败</span>')
+}
+
+
+// 从样式表里找出 pipem-flow 关键帧的 to 值，换算成像素。
+// 找不到就返回 NaN，调用方会判失败——宁可红，不要假绿。
+function keyframeShift(win, el) {
+  const sheets = Array.from(win.document.styleSheets)
+  let found = null
+  const walk = (rules) => {
+    for (const r of rules) {
+      if (r.type === 7 && r.name === 'pipem-flow') {   // CSSKeyframesRule
+        for (const kf of r.cssRules) {
+          if (kf.keyText === 'to' || kf.keyText === '100%') {
+            found = kf.style.getPropertyValue('stroke-dashoffset')
+          }
+        }
+      }
+      if (r.cssRules) walk(r.cssRules)
+    }
+  }
+  for (const sh of sheets) { try { if (sh.cssRules) walk(sh.cssRules) } catch (e) {} }
+  if (!found) return NaN
+  // calc(-1 * var(--pipem-dash,8px)) 这种要解析出变量实际值
+  const m = /var\(\s*--pipem-dash\s*,?\s*([^)]*)\)/.exec(found)
+  if (m) {
+    const actual = win.getComputedStyle(el).getPropertyValue('--pipem-dash').trim()
+    const v = parseFloat(actual || m[1] || '0')
+    return Math.abs(v)
+  }
+  return Math.abs(parseFloat(found))
+}
+
+f.onload = async () => {
+  const d = f.contentDocument
+  const w = f.contentWindow
+  await new Promise((r) => setTimeout(r, 300))
+
+  const svg = d.querySelector('.pipem-tree-wrap svg[aria-label*="Tree of Life"]')
+  const groups = svg.querySelectorAll('g[role=button]')
+  lines.push('节点数: ' + groups.length)
+  if (groups.length === 0) { bad('没有节点'); show(); return }
+
+  // ── 1. 可信点位置 ──
+  let dotChecked = 0, dotOverlap = 0, dotOutside = 0
+  const svgBox = svg.getBoundingClientRect()
+  for (const g of groups) {
+    const circles = g.querySelectorAll('circle')
+    if (circles.length === 0) continue
+    const dot = circles[circles.length - 1]
+    const texts = g.querySelectorAll('text')
+    if (texts.length < 2) continue
+    const label = texts[1]     // 第 2 个 text 才是拉丁名（第 1 个是序号）
+    const lb = label.getBBox() // 局部坐标
+    const cx = parseFloat(dot.getAttribute('cx'))
+    const r = parseFloat(dot.getAttribute('r'))
+    dotChecked++
+    // 点必须整体在标签右端之外（留 0 间隙也算压到，要求 > 右端）
+    const labelRight = lb.x + lb.width
+    if (cx - r < labelRight - 0.5) {
+      dotOverlap++
+      lines.push('  重叠: ' + label.textContent + ' 标签右端 ' + labelRight.toFixed(1) +
+                 ' 点左端 ' + (cx - r).toFixed(1))
+    }
+    // 也不能飞出去太远
+    if (cx + r > svgBox.width / 2 + 200) dotOutside++
+  }
+  lines.push('检查了 ' + dotChecked + ' 个可信点，重叠 ' + dotOverlap + '，过远 ' + dotOutside)
+  if (dotChecked === 0) bad('一个可信点都没量到，尺子坏了')
+  else if (dotOverlap === 0 && dotOutside === 0) ok('可信点全部贴合在名字右端（不重叠、不飞出去）')
+  else bad(dotOverlap + ' 个点压在字上，' + dotOutside + ' 个飞太远')
+
+  // ── 2. 动画周期 == dash 周期 ──
+  const flows = svg.querySelectorAll('line.flow')
+  lines.push('流动连线数: ' + flows.length)
+  if (flows.length === 0) bad('没有流动连线，动画无从谈起')
+  else {
+    let matched = 0, mismatched = 0
+    for (const ln of flows) {
+      const dash = (ln.getAttribute('stroke-dasharray') || '0 0').split(/[ ,]+/).map(Number)
+      const cycle = (dash[0] || 0) + (dash[1] || 0)
+      // 必须读**动画关键帧里真正的位移**，不能读 --pipem-dash。
+      // 上一版读变量，而变量是「应该走多少」，不是「实际走了多少」：
+      // 我把 keyframes 改回写死的 -12 之后测试依然是绿的——
+      // 因为变量还在，测试读的却是那个变量，根本没看动画。
+      // 这就是「尺子测的不是它以为在测的东西」。
+      const shift = keyframeShift(w, ln)
+      if (cycle > 0 && Math.abs(cycle - shift) < 0.6) matched++
+      else { mismatched++; lines.push('  周期不符: dash=' + cycle.toFixed(1) + ' 位移=' + shift.toFixed(1)) }
+    }
+    lines.push('周期匹配 ' + matched + '，不匹配 ' + mismatched)
+    if (mismatched === 0) ok('动画位移等于 dash 周期，循环无接缝（' + matched + ' 条）')
+    else bad(mismatched + ' 条连线的位移和 dash 周期对不上，会跳帧')
+  }
+
+  show()
+}
+</script></body></html>

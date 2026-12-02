@@ -1,0 +1,22 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+body{background:#0a0908;color:#cfc3a0;font-family:system-ui;margin:0;padding:16px}
+.row{display:flex;gap:16px}
+.box{border:1px solid #333;padding:8px}
+.lbl{font-size:12px;color:#888;margin-bottom:4px;font-family:ui-monospace,monospace}
+svg{background:#141210;display:block}
+</style></head><body>
+<div class="row">
+  <div class="box"><div class="lbl">A: fontSize 作为 prop</div>
+    <svg width="200" height="200" viewBox="0 0 100 100">
+      <text x="50" y="50" textAnchor="middle" fontSize="6" fill="#cfc3a0">ABCDEFGH</text>
+    </svg></div>
+  <div class="box"><div class="lbl">B: style 里写 font-size</div>
+    <svg width="200" height="200" viewBox="0 0 100 100">
+      <text x="50" y="50" textAnchor="middle" style="font-size:6px" fill="#cfc3a0">ABCDEFGH</text>
+    </svg></div>
+  <div class="box"><div class="lbl">C: 什么都不写（默认）</div>
+    <svg width="200" height="200" viewBox="0 0 100 100">
+      <text x="50" y="50" textAnchor="middle" fill="#cfc3a0">ABCDEFGH</text>
+    </svg></div>
+</div>
+</body></html>

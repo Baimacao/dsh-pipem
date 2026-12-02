@@ -9,8 +9,16 @@ import fs from 'node:fs'
 
 // 组件里有 setInterval 轮询，真 node 会因此永不退出。
 // 静态预览不需要轮询——一次性拿到数据就够。
+// setTimeout 也一起桩掉，只放 0ms 的过去：makePoller 退避用的 5000ms
+// 会让事件循环一直有活干，脚本就挂在那儿（今天已经挂住一次）。
+const realSetTimeout = globalThis.setTimeout
 globalThis.setInterval = () => 0
 globalThis.clearInterval = () => {}
+globalThis.setTimeout = function (fn, ms) {
+  if (!ms) return realSetTimeout(fn, 0)
+  return 0
+}
+globalThis.clearTimeout = () => {}
 
 const CLIENT = new URL('../lib/client.js', import.meta.url).pathname.replace(/^\//,'')
 const OUT = new URL('./preview.html', import.meta.url).pathname.replace(/^\//,'')
@@ -91,6 +99,31 @@ globalThis.fetch = async (url) => {
   return { json: async () => body || { error: 'preview data not ready' } }
 }
 
+// SVG 属性名要改写成 kebab-case。
+//
+// 这里是踩过的坑（2026-12-02）：预览渲染器把 fontSize 原样写成属性名，
+// HTML 解析时属性名一律转小写 → fontsize，SVG 不认这个，font-size 就退化成
+// 继承的 12px。于是屏幕上每个字母都比圈大三倍、全部叠在一起。
+// 我先怀疑的是真组件的布局算错了，白查两轮。
+// 判据：真实 React 对 SVG 元素会做 camelCase → kebab-case 转换；预览器也必须做，
+// 否则「预览看起来坏了」和「组件真的坏了」分不开。
+const SVG_TAGS = new Set([
+  'svg', 'g', 'path', 'circle', 'rect', 'line', 'polyline', 'polygon',
+  'text', 'tspan', 'defs', 'clipPath', 'mask', 'use', 'linearGradient',
+  'radialGradient', 'stop', 'pattern', 'filter',
+])
+// 这些看着像 camelCase 但必须原样保留（React 也是原样传的）
+const KEEP_AS_IS = new Set([
+  'viewBox', 'preserveAspectRatio', 'gradientUnits', 'patternUnits',
+  'clipPathUnits', 'maskUnits', 'textLength', 'lengthAdjust',
+  'gradientTransform', 'patternTransform', 'markerWidth', 'markerHeight',
+  'stdDeviation', 'baseFrequency', 'numOctaves', 'spreadMethod',
+])
+function svgAttrName(k) {
+  if (KEEP_AS_IS.has(k)) return k
+  return k.replace(/[A-Z]/g, (m) => '-' + m.toLowerCase())
+}
+
 function render(el) {
   if (el == null) return ''
   if (Array.isArray(el)) return el.map(render).join('')
@@ -102,6 +135,7 @@ function render(el) {
   }
   const p = el.props || {}
   const tag = el.type
+  const isSvg = SVG_TAGS.has(tag)
   let attrs = ''
   if (p.className) attrs += ` class="${esc(p.className)}"`
   if (p.style) {
@@ -114,7 +148,8 @@ function render(el) {
     if (k === 'checked') { if (v) attrs += ' checked'; continue }
     if (k.startsWith('on')) continue
     if (typeof v === 'object') continue
-    attrs += ` ${k}="${esc(v)}"`
+    const name = isSvg ? svgAttrName(k) : k
+    attrs += ` ${name}="${esc(v)}"`
   }
   const inner = (el.children || []).map(render).join('')
   if (VOID.has(tag)) return `<${tag}${attrs}>`
@@ -190,6 +225,39 @@ const TREE = {
   ],
 }
 
+
+// 满树版：十个阶段全用上，专门看极端情况会不会挤。
+// 4 阶段的预览好看不能说明布局对——真正的压力在 10 行。
+const TREE_FULL = {
+  goal: '把 DSH 的全部插件都审计一遍，该修的修，该记的记',
+  sessionId: 'session-full10',
+  updatedAt: '2026-12-02T05:00:00.000Z',
+  stats: { total: 30, done: 14, blocked: 2, inProgress: 5, pending: 9, ratio: 14 / 30 },
+  usedByDefault: true,
+  seals: [0,1,2,3,4,5,6,7,8,9].map(function (i) {
+    const st = ['done','done','in_progress','done','blocked','pending','in_progress','done','pending','pending'][i];
+    return seal(i, {
+      used: true, id: 'p' + (i + 1), name: '阶段 ' + (i + 1), status: st,
+      fruited: st === 'done',
+      metrics: {
+        completion: { value: st === 'done' ? 1 : 0.33 },
+        confidence: { value: st === 'done' ? 1 : 0.55, reasons: st === 'done' ? [] : ['有 1 条明细还是空的'] },
+        difficulty: { value: (i % 4) * 0.25 },
+        coupling: { dependsOn: (i === 2 ? ['p2'] : i === 4 ? ['p1', 'p3'] : i === 7 ? ['p6'] : []), dependents: [] },
+      },
+      stats: { total: 3, done: st === 'done' ? 3 : 1, blocked: st === 'blocked' ? 1 : 0,
+               inProgress: st === 'in_progress' ? 1 : 0, pending: 1, ratio: st === 'done' ? 1 : 0.33 },
+      tasks: [
+        { id: 't1', name: '任务一', status: st, stats: { total: 2, done: st === 'done' ? 2 : 1, ratio: st === 'done' ? 1 : 0.5 },
+          todos: [{ id: 'd1', text: '待办甲', done: true }, { id: 'd2', text: '待办乙', done: st === 'done' }] },
+        { id: 't2', name: '任务二', status: 'pending', stats: { total: 1, done: 0, ratio: 0 },
+          todos: [{ id: 'd3', text: '待办丙', done: false }] },
+      ],
+    })
+  }),
+}
+globalThis.__TREE_FULL = TREE_FULL
+
 globalThis.__TREE = TREE
 globalThis.__OVERVIEW = {
   __placeholder: true,
@@ -239,7 +307,10 @@ async function renderFrames(comp, n = 4) {
   return last
 }
 
+const USE_FULL = process.argv.includes('--full')
+if (USE_FULL) globalThis.__TREE = TREE_FULL
 const sessionHTML = await renderFrames(() => comps['sidebar.right.pane.tab']({ sessionId: 'x' }))
+const detailHTML2 = null
 const overviewHTML = await renderFrames(() => comps['main']({}))
 const detailHTML = await renderFrames(() => comps['sidebar.right.pane.tab']({ sessionId: 'x' }))
 
@@ -260,7 +331,7 @@ const FAKE_SCOPE = {
   set: () => {},
 }
 const cardHTML = await renderFrames(() =>
-  comps['plugins.bundle.config']({ scope: FAKE_SCOPE, ctx: {}, t: (k) => k }))
+  comps['settings.section']({ scope: FAKE_SCOPE, ctx: {}, t: (k) => k }))
 
 // 详情面板要手动塞一个 picked 状态才能看到——单独渲染 Detail
 // （它闭在 factory 里拿不到，所以靠点击态不好搞；这里用 CSS 强制显示那块）

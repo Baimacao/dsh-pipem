@@ -1,0 +1,37 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>body{background:#0a0908;color:#cfc3a0;font-family:monospace;font-size:15px;padding:12px;white-space:pre-wrap}</style>
+</head><body>
+<div id="out">measuring...</div>
+<iframe id="f" src="/preview.html" style="width:1000px;height:800px;border:1px solid #333"></iframe>
+<script>
+const f = document.getElementById('f')
+f.onload = function () {
+  const d = f.contentDocument
+  const lines = []
+  const wrap = d.querySelector('.pipem-tree-wrap')
+  const svg = wrap && wrap.querySelector('svg')
+  if (!svg) { document.getElementById('out').textContent = 'NOT FOUND: tree svg'; return }
+  const r = svg.getBoundingClientRect()
+  lines.push('svg box        ' + r.width.toFixed(1) + ' x ' + r.height.toFixed(1))
+  lines.push('svg viewBox    ' + svg.getAttribute('viewBox'))
+  lines.push('wrap box       ' + wrap.getBoundingClientRect().width.toFixed(1) + ' x ' + wrap.getBoundingClientRect().height.toFixed(1))
+  const cs = f.contentWindow.getComputedStyle(svg)
+  lines.push('svg css w/h    ' + cs.width + ' / ' + cs.height + '  aspect:' + cs.aspectRatio + '  maxH:' + cs.maxHeight)
+  const texts = svg.querySelectorAll('text')
+  lines.push('text count     ' + texts.length)
+  for (let i = 0; i < Math.min(4, texts.length); i++) {
+    const t = texts[i]
+    const tcs = f.contentWindow.getComputedStyle(t)
+    let bb = 'n/a'
+    try { const b = t.getBBox(); bb = b.width.toFixed(2) + 'x' + b.height.toFixed(2) } catch (e) {}
+    lines.push('  text[' + i + '] "' + t.textContent + '" attr=' + t.getAttribute('font-size') +
+      ' css=' + tcs.fontSize + ' bbox=' + bb)
+  }
+  const circles = svg.querySelectorAll('g > circle:first-child')
+  if (circles.length) {
+    const c = circles[0]
+    lines.push('first circle r attr=' + c.getAttribute('r') + ' bbox=' + c.getBoundingClientRect().width.toFixed(1))
+  }
+  document.getElementById('out').textContent = lines.join('\n')
+}
+</script></body></html>

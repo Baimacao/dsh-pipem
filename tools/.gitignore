@@ -1,5 +1,8 @@
-# 预览产物：每次跑 preview.mjs 重新生成，不进版本库
+# 预览/测量产物：每次跑 preview.mjs 或 serve.mjs 重新生成，不进版本库也不进 npm 包。
+# 这些是 132KB 的 HTML 快照，用户装了也没用，只是本机调样式时看的。
+*.html.bak
 preview.html
+live.html
 full10.html
 client.js.txt
 layout-extract.js

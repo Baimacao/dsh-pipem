@@ -1,0 +1,5 @@
+# 预览产物：每次跑 preview.mjs 重新生成，不进版本库
+preview.html
+full10.html
+client.js.txt
+layout-extract.js

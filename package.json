@@ -9,6 +9,11 @@
     "./package.json": "./package.json",
     "./client": "./lib/client.js"
   },
+  "scripts": {
+    "test": "node tests/verify-suite.mjs",
+    "test:metrics": "node tests/verify-metrics.mjs",
+    "test:tree": "node tests/verify-tree-render.mjs"
+  },
   "engines": {
     "node": ">=22",
     "dsh": ">=0.2.1-rc.1 <0.3.0-0"
@@ -36,6 +41,7 @@
   "files": [
     "lib",
     "tools",
+    "tests",
     "cordis.patch.yml",
     "README.md",
     "AGENTS.md",

@@ -65,10 +65,25 @@ head('1  toDshTodos 的映射规则')
   if (a && a.status === 'completed') ok('全做完的阶段 → completed')
   else bad('阶段甲状态不对', a?.status)
 
-  // 阶段乙有未完成 → in_progress
+  // 阶段乙有明细 → 它是**目录**，只表达"这组做完没有"，不占 in_progress。
+  //
+  // 判据改过（2026-12-07）。原来断言「有未完成的阶段 → in_progress」，
+  // 但那样会让「阶段 / 任务 / 待办」三层同时报 in_progress，
+  // 一条工作被数三次，清单被同一个「正在做」占满。
+  // 现在 in_progress 只由最底层可执行的待办表达。
   const b = todos.find((t) => t.content === '阶段乙')
-  if (b && b.status === 'in_progress') ok('在做的阶段 → in_progress')
+  if (b && b.status === 'pending') ok('有明细的阶段当目录，不占 in_progress（pending）')
   else bad('阶段乙状态不对', b?.status)
+
+  // 真正在做的，是阶段乙下面那条没勾的待办
+  const working = todos.find((t) => t.content.includes('丁'))
+  if (working && working.status === 'in_progress') ok('正在做的待办 → in_progress（最底层才报）')
+  else bad('待办没报 in_progress', working?.status)
+
+  // 全清单里 in_progress 只能有一条（一条工作数一次）
+  const nActive = todos.filter((t) => t.status === 'in_progress').length
+  if (nActive === 1) ok('整份清单只有 1 条 in_progress（不重复计数）')
+  else bad('in_progress 数量不对', nActive)
 
   // 空阶段 → pending
   const c = todos.find((t) => t.content === '空阶段')
@@ -97,7 +112,10 @@ head('2  真调工具：session.append 收到 todo/write')
 {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'bridge-'))
   const store = new PlanStore(d)
-  const tools = new Map(planTools(store).map((t) => [t.name, t]))
+  // 显式打开同步开关（2026-12-07 起默认关）。
+  // 理由见 docs/TASK-SYSTEMS.md：原生待办是整体替换 + 每轮清空，
+  // 两边都开时 plan 会静默顶掉手写的待办。
+  const tools = new Map(planTools(store, { syncToTodo: true }).map((t) => [t.name, t]))
   const { exec, appended } = makeExec()
 
   await tools.get('plan_goal').execute({ goal: '映射测试目标' }, exec)
@@ -137,7 +155,10 @@ head('3  没有 session 时不能崩，要说清楚')
 {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'nos-'))
   const store = new PlanStore(d)
-  const tools = new Map(planTools(store).map((t) => [t.name, t]))
+  // 显式打开同步开关（2026-12-07 起默认关）。
+  // 理由见 docs/TASK-SYSTEMS.md：原生待办是整体替换 + 每轮清空，
+  // 两边都开时 plan 会静默顶掉手写的待办。
+  const tools = new Map(planTools(store, { syncToTodo: true }).map((t) => [t.name, t]))
   // 只给 agent.id，没有 session
   const exec = { agent: { id: 'no-session', options: {} } }
   const r = await tools.get('plan_goal').execute({ goal: '没 session 也要能写' }, exec)
@@ -171,7 +192,10 @@ head('5  子智能体拿不到同步（守卫在同步之前）')
 {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'sub-'))
   const store = new PlanStore(d)
-  const tools = new Map(planTools(store).map((t) => [t.name, t]))
+  // 显式打开同步开关（2026-12-07 起默认关）。
+  // 理由见 docs/TASK-SYSTEMS.md：原生待办是整体替换 + 每轮清空，
+  // 两边都开时 plan 会静默顶掉手写的待办。
+  const tools = new Map(planTools(store, { syncToTodo: true }).map((t) => [t.name, t]))
   const appended = []
   const agent = {
     id: 'sub-1',

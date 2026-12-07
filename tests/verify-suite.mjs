@@ -25,6 +25,8 @@ const SUITES = [
   'verify-poller.mjs',
   'verify-subagent-guard.mjs',
   'verify-dsh-bridge.mjs',
+  'verify-todo-mapping.mjs',
+  'verify-sync-switch.mjs',
   'abuse-plan-store.mjs',
 ]
 

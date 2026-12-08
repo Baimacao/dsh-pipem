@@ -30,6 +30,7 @@ const SUITES = [
   'verify-no-undeclared.mjs',
   'verify-systems-bridge.mjs',
   'verify-hardlinks.mjs',
+  'verify-install-trace.mjs',
   'abuse-plan-store.mjs',
 ]
 

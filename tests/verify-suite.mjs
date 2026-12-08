@@ -27,6 +27,9 @@ const SUITES = [
   'verify-dsh-bridge.mjs',
   'verify-todo-mapping.mjs',
   'verify-sync-switch.mjs',
+  'verify-no-undeclared.mjs',
+  'verify-systems-bridge.mjs',
+  'verify-hardlinks.mjs',
   'abuse-plan-store.mjs',
 ]
 

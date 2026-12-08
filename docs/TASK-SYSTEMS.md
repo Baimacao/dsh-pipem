@@ -235,6 +235,74 @@ plan 面板还是 29 条。**两个地方显示的不是同一件事**，
 
 ---
 
+## 五、让三套互相认识（2026-12-08）
+
+不合并数据，但让它们在同一个视图里互相交代。
+
+`plan_view` 现在末尾会附一段：
+
+```
+── 三套任务系统的当前状态 ──
+- plan：3 个阶段 / 12 条待办（跨会话持久）
+- 原生待办：0 条（它每轮开头会自动清空，这是设计如此）
+- goal：active，第 2/5 轮（自动续跑）
+```
+
+要点：
+
+- **原生待办为空时要解释原因**，不能让用户以为坏了。
+  所以那句「它每轮开头会自动清空，这是设计如此」是刻意写的。
+- **「确实没有」和「读不到」要分开**：有 session 但没写过 → `count: 0`；
+  没有 session → `null`。两者在输出里是不同的句子。
+- **目标文字不一致要警告**（plan 的 goal vs 宿主的 goal）。
+  这是真的漂移，不警告的话两边会越走越远。
+
+读法（都是只读，不写）：
+
+- 原生待办：`session.snapshotEvents()` 从后往前找最后一次 `todo/write`。
+  不用 projection，那是宿主内部注册表，没有公开读法。
+- 原生 goal：`ctx.goals.get(agent)`。读不到返回 null，不抛。
+
+## 六、硬链接：改完必须验（2026-12-08 的第二次事故）
+
+DSH 加载的是 `home/profiles/desktop/node_modules/dsh-pipem/lib/*`，
+而我改的是 `vendor/dsh-pipem/lib/*`。两者本该是**文件级硬链接**（同 inode）。
+
+但 `write`/`edit` 走「写临时文件 + rename」，**rename 会静默断开硬链接**。
+
+那次的后果：我修好了 vendor 里的 `cfg` bug，测试全绿（测试 import 的是 vendor），
+但 profile 还是旧版 → 旧版那行抛 ReferenceError → 整个 inject 回调中断 →
+**plan_view / pipem_check / heart_* 全部 unknown tool**。
+我以为修好了，其实 DSH 根本没加载到我的修改。
+
+现在有 `tests/verify-hardlinks.mjs` 兜这个：逐文件比 inode，断了就打印修复命令。
+
+修复：
+
+```bash
+rm -f <profile>/index.js && ln <vendor>/index.js <profile>/index.js
+```
+
+## 七、`cfg` 那行到底错在哪（2026-12-07 的第一次事故）
+
+加 `planSyncToTodo` 开关时写成了 `cfg.planSyncToTodo`，
+而全文件只有 `config`，没有 `cfg`。
+
+一行 `ReferenceError` 的后果为什么这么大：它在 `agent.ctx.inject` 的回调里。
+回调里任何未捕获异常都会让**整批按会话注册的工具**装不上——
+`pipem_*` / `plan_*` / `heart_*` 一起消失，
+而挂在插件级的 `bash` 不受影响。
+
+所以表现是：「插件 enabled、bash 能用、但工具表里一个都没有」。
+看到 bash 正常就以为插件是好的——**部分能用不等于整体能用**。
+
+插件里原本有一段自检，但它只扫 `agent/pre-step` 一小段、`suspects` 是硬编码的
+8 个名字，所以完全没抓到 `cfg`。
+
+现在有 `tests/verify-no-undeclared.mjs`：扫整份 `index.js`，
+声明自动提取，可疑列表必须为空。它自带两组校准——
+喂真实事故（必须抓到 `cfg`）、喂干净代码（必须零误报）。
+
 ## 附：怎么验证这些结论
 
 ```bash

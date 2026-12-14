@@ -82,7 +82,14 @@ pipem_stats   哪类错最多、哪条 guard 反复出现
 长上下文下模型会陷进"我要做 X"的空转，而且回合看起来还是成功的。
 每步扫一遍思考，检测到重复就往上下文塞一条提醒——**不折叠历史**，只是让它自己看见。
 
-### ⑥ 任务计划：目标 → 阶段 → 任务 → 待办
+### ⑥ 任务计划（已退役，默认关）：目标 → 阶段 → 任务 → 待办
+
+> **2026-12-14 起默认关闭。** DSH 0.3.0 自带的官方 Timeline
+> （`@deepseek-ai/dsh-timeline`：`timeline_tree` / `timeline_tasks` / `timeline_pull` / `timeline_read` / `timeline_reply`，
+> 任务树、权重进度、优先级、定时报告、讨论、分叉继承）接管了规划；它启用时还会屏蔽 `todo_write`。
+> pipem 的 `plan_*` 是同类东西的第二套实现，默认不再注册工具，规划统一走 Timeline。
+> 旧的 `plans/*.json` 不删，也不再写；侧栏面板保留为只读归档。要用回旧工具，把 `planTool` 显式设为 `true`。
+> 两者不要同时用：Timeline 一棵树 + 旧 `plan_*` 一棵树会让模型不知道看哪棵。
 
 ```
 plan_view    看整棵树：目标、阶段、任务、待办、完成率
@@ -106,15 +113,16 @@ plan_link    连耦合关系：谁挡着谁（成环会被拒绝）
 所以十个阶段只占七行——这也是它能一屏放下的原因。
 两个阶段的计划就是两个节点，不会拖着八个空壳让人数哪个是真的。
 
-**DSH 里还有两套任务系统**（原生 `todo_write` 和 `create_goal`），
+**DSH 里还有几套任务系统**（官方的 Timeline、原生 `todo_write` 和 `create_goal`），
 跟这套的分工、冲突、为什么不能合并，写在
 [docs/TASK-SYSTEMS.md](docs/TASK-SYSTEMS.md)。一句话版本：
 
 | 时间尺度 | 用什么 |
 |---|---|
-| 这一轮几步 | 原生 `todo_write`（它每轮开头会自动清空） |
+| 这个项目做到哪了 | 官方 Timeline（`timeline_*`；替代 todo，有树、进度、定时报告） |
 | 这个目标要自动跑完 | 原生 `create_goal`（有轮次驱动） |
-| 这个项目做到哪了 | `plan_*`（跨会话持久，有树形面板） |
+| 这一轮几步（Timeline 关闭时） | 原生 `todo_write`（它每轮开头会自动清空） |
+| 历史归档 | pipem `plan_*`（默认关） |
 
 同一件事不要同时用两套。plan 往原生待办同步的开关是 `planSyncToTodo`，
 **默认关**——开着的时候用 plan 会静默顶掉手写的原生待办。
@@ -143,7 +151,7 @@ dsh plugin --profile <你的profile> add dsh-pipem
 
 **bash 工具由本插件提供，但它需要系统里真有 Git for Windows**（不打包，因为 380MB）。
 
-装好后工具表里应该有 26 个：5 个 `pipem_*` + 9 个 `heart_*` + 7 个 `plan_*`，加上 `bash`。
+装好后工具表里默认有 15 个：5 个 `pipem_*` + 9 个 `heart_*` + `bash`。旧的 7 个 `plan_*` 默认不再注册（由官方 Timeline 接管）；只有把 `planTool` 显式设为 `true` 才会回来。
 
 缺 Git 就让你的 AI 自己装：
 
@@ -189,7 +197,7 @@ dsh plugin --profile <你的profile> add dsh-pipem
 |---|---|
 | 基本 | `enabled` 总开关 |
 | Bash | `bashTool` / `bashPath` / `bashTimeoutMs` / `bashMaxTimeoutMs` |
-| 记账 | `ledgerTool` / `autoRemind` / `autoLog` / `autoCheck` / `autoCheckEvery` / `warnAtRatio` / `haltAtRatio` / `planTool` |
+| 记账 | `ledgerTool` / `autoRemind` / `autoLog` / `autoCheck` / `autoCheckEvery` / `warnAtRatio` / `haltAtRatio` / `planTool`（旧计划工具，默认关）/ `planSyncToTodo`（默认关） |
 | 压缩 | `compactionGuard` / `resumeChars` / `autoCompactAtHalt` / `reservedCompletionTokens` / `headroomTokens` / `officialThresholdRatio` |
 | 提醒 | `reviewHours` / `repetitionGuard` / `recentSummaries` / `llmAlpha` |
 | 心 | `heart` / `name` / `callUser` / `userGender` / `ta` / `memory` / `digestChars` / `timeZone` / `repetitionOptions` |

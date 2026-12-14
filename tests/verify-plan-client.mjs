@@ -930,7 +930,8 @@ head('11  右侧栏标签带 guide 入口（否则打不开）')
     // kind 对不对由 test-registry.mjs 用真 registry 验。
     if (n >= 1 && (g[0].kind === undefined || g[0].kind === myTab.kind)) ok('guide 没写死错的 kind')
     else bad('guide 自己带了冲突的 kind', n >= 1 ? String(g[0].kind) : '')
-    if (n >= 1 && typeof g[0].title === 'function' && g[0].title() === '任务进度') ok('guide 标题正确')
+    // 2026-12-14：plan_* 默认退役，面板改名「计划归档」以区别于官方 Timeline
+    if (n >= 1 && typeof g[0].title === 'function' && g[0].title() === '计划归档') ok('guide 标题正确')
     else bad('guide 标题不对')
     if (n >= 1 && typeof g[0].id === 'string' && g[0].id) ok('guide 有 id')
     else bad('guide 缺 id')

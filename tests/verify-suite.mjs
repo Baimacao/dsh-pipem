@@ -32,6 +32,7 @@ const SUITES = [
   'verify-hardlinks.mjs',
   'verify-install-trace.mjs',
   'abuse-plan-store.mjs',
+  'verify-plan-retired.mjs',
 ]
 
 let failed = 0

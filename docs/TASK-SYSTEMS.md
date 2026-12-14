@@ -2,6 +2,13 @@
 
 写于 2026-12-07。触发问题：「dsh 现在有两套任务系统（其中一套是子代理的？）」。
 
+> **2026-12-14 补（DSH 0.3.0-rc.2）：本页的结论只到 0.3.0 之前。**
+> 0.3.0 带来了官方 `@deepseek-ai/dsh-timeline`（`timeline_tree` / `timeline_tasks` / `timeline_pull` / `timeline_read` / `timeline_reply`）：
+> 会话级任务树 + 权重进度 + 优先级 + 定时报告 + 讨论 + 分叉继承，默认 `allowTodo=false` 会屏蔽 `todo_write`。
+> 它没有依赖/耦合边（`plan_link` 那类功能它没有），也不碰 `plan_*` 与 goal。
+> **决定：pipem 的 `plan_*` 默认关、不再注册工具，规划统一走 Timeline；旧 `plans/*.json` 与只读面板保留为归档。**
+> 下面的三套→四套对比、冲突清单与"为什么不能合并"是 0.3.0 之前的第一手实测，保留不改。
+
 答案：**三套，而且没有一套是"子代理专用的"。**
 
 | # | 名字 | 数据在哪 | 谁提供 | 生命周期 |

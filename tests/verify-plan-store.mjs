@@ -162,8 +162,31 @@ store11.removeNode({ phaseId: p11 })
 if (store11.read().phases.length === 0) ok('阶段删掉了')
 else bad('没删掉')
 
+// ── 12. 空计划连续读两次必须是同一个值 ──────────────────
+// 2026-12-14 加。以前文件不存在时每次都 new 一个 emptyPlan()，
+// updatedAt 跟着当前时间变，于是「读之前/读之后一样」的断言会偶发失败
+// （verify-subagent-guard 5 次里挂 2 次）。空计划只有一个固定答案。
+head('12  空计划读两次相等（同一次运行内）')
+{
+  const store12 = new PlanStore(path.join(dir, 'empty-cache'))
+  const a = JSON.stringify(store12.read('nobody'))
+  await new Promise((r) => setTimeout(r, 5))
+  const b = JSON.stringify(store12.read('nobody'))
+  if (a === b) ok('两次读同一个空会话，结果逐字节相同')
+  else bad('空计划每次读不一样（updatedAt 在漂）', a + ' vs ' + b)
+  // 另一个空会话自己也要稳定（各有各的空计划，互不干扰）
+  const c1 = JSON.stringify(store12.read('another'))
+  await new Promise((r) => setTimeout(r, 5))
+  const c2 = JSON.stringify(store12.read('another'))
+  if (c1 === c2) ok('另一个空会话两次读也相等')
+  else bad('另一个空会话在漂')
+  // 上面那次写读不能污染第一个会话
+  if (JSON.stringify(store12.read('nobody')) === a) ok('读别的会话没改到 nobody')
+  else bad('读别的会话污染了 nobody')
+}
+
 // 清理
 try { fs.rmSync(dir, { recursive: true, force: true }) } catch {}
 
-console.log('\n' + (fails === 0 ? '数据层 11 组验收全过' : fails + ' 条不成立'))
+console.log('\n' + (fails === 0 ? '数据层 12 组验收全过' : fails + ' 条不成立'))
 process.exit(fails === 0 ? 0 : 1)

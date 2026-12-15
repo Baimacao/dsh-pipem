@@ -33,6 +33,7 @@ const SUITES = [
   'verify-install-trace.mjs',
   'abuse-plan-store.mjs',
   'verify-plan-retired.mjs',
+  'verify-compaction-resume.mjs',
 ]
 
 let failed = 0

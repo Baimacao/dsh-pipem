@@ -1,5 +1,5 @@
 // plan-store 的验收。每一步都先喂已知答案的样本，再看它算对没有。
-const LIB = 'file:///E:/DSH/vendor/dsh-pipem/lib/plan-store.js'
+const LIB = '../lib/plan-store.js'
 const {
   PlanStore, STATUSES, SEALS, MAX_SEALS,
   statsOf, phaseStats, derivedStatus, nextId, toTree, emptyPlan,

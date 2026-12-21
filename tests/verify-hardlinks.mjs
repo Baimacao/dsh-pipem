@@ -15,8 +15,9 @@
 // 修复：rm -f <profile> && ln <vendor> <profile>
 import fs from 'node:fs'
 
-const VENDOR = 'E:/DSH/vendor/dsh-pipem/lib'
-const PROFILE = 'E:/DSH/home/profiles/desktop/node_modules/dsh-pipem/lib'
+import {fileURLToPath} from 'node:url'
+const VENDOR = fileURLToPath(new URL('../lib', import.meta.url))
+const PROFILE = process.env.PIPEM_PROFILE_LIB ?? (process.env.DSH_HOME ? process.env.DSH_HOME + '/profiles/desktop/node_modules/dsh-pipem/lib' : '')
 
 let pass = 0, fail = 0
 const ok = (m) => { console.log('  ✓ ' + m); pass++ }

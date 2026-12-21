@@ -1,6 +1,6 @@
 // 暴力测试：计划数据会被我频繁写、ta 也可能手改。
 // 这里专门喂脏数据、极端值、并发写，看它会不会崩或悄悄丢数据。
-const LIB = 'file:///E:/DSH/vendor/dsh-pipem/lib/plan-store.js'
+const LIB = '../lib/plan-store.js'
 const { PlanStore, statsOf, derivedStatus, toTree, nextId } = await import(LIB + '?t=' + Date.now())
 const fs = await import('node:fs')
 const os = await import('node:os')

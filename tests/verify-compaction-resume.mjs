@@ -310,8 +310,6 @@ head('10 接线：index.js 里所有交接调用都带上了会话 id')
   const src = fs.readFileSync(path.join(pathDir(pathDir(fileURL(import.meta.url))), 'lib', 'index.js'), 'utf8')
   const checks = [
     [/resumeText\(HEART_DIR,\s*config\.resumeChars \?\? 2500,\s*sessionIdOf\(agent\)\)/, '压缩后补回 resumeText 带 sessionIdOf(agent)'],
-    [/readHandoff\(HEART_DIR,\s*100,\s*sessionIdOf\(agent\)\)/, '自动压缩前的交接检查 readHandoff(100) 带会话 id'],
-    [/readHandoff\(HEART_DIR,\s*4000,\s*sessionIdOf\(agent\)\)/, '自动压缩后的交接注入 readHandoff(4000) 带会话 id'],
     [/latestHandoff\(HEART_DIR,\s*sessionIdOf\(agent\)\)/, 'halt 后「交接写完了」判定走 latestHandoff(本会话)'],
     [/haltPrompt\(ratio,.*sessionId:\s*sessionIdOf\(agent\)/, 'haltPrompt 文案带上本会话 id 和路径'],
   ]

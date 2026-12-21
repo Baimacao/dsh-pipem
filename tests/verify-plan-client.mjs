@@ -51,7 +51,7 @@ function makeReact(getState, setState) {
 }
 
 // ── 加载 client.js ──────────────────────────────────────
-const src = fs.readFileSync('E:/DSH/vendor/dsh-pipem/lib/client.js', 'utf8')
+const src = fs.readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
 
 let registered = null
 const fakeWindow = {
@@ -179,7 +179,7 @@ else bad('又挂了 conversation.view')
 // 依赖一个不少。这也是「消费点」而不是「中间层」。
 head('5  SessionPanel 用真数据渲染（走注册的组件）')
 
-const { PlanStore, toTree } = await import('file:///E:/DSH/vendor/dsh-pipem/lib/plan-store.js')
+const { PlanStore, toTree } = await import('../lib/plan-store.js')
 const dir = path.join(os.tmpdir(), 'plan-render-' + Date.now())
 const store = new PlanStore(dir)
 store.setGoal('验证逆卡巴拉树能画出来', 'test-session')

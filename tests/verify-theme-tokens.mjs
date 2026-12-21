@@ -16,7 +16,7 @@
 import fs from 'node:fs'
 import { execFileSync } from 'node:child_process'
 
-const CLIENT = 'E:/DSH/vendor/dsh-pipem/lib/client.js'
+const CLIENT = new URL('../lib/client.js', import.meta.url)
 const THEME_SRC = 'E:/DSH/_dl/asar-probe/theme.js'
 const TOKENS_JSON = 'E:/DSH/_dl/asar-probe/tokens-authoritative.json'
 

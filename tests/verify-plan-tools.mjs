@@ -4,18 +4,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-// 先给 defineTool 做桩，放进一个临时的 node_modules
-const stubRoot = path.join(os.tmpdir(), 'plan-tools-stub-' + Date.now())
-const scope = path.join(stubRoot, 'node_modules', '@deepseek-ai', 'dsh-tools')
-fs.mkdirSync(scope, { recursive: true })
-fs.writeFileSync(path.join(scope, 'package.json'), JSON.stringify({
-  name: '@deepseek-ai/dsh-tools', type: 'module', main: 'index.mjs', exports: './index.mjs',
-}))
-fs.writeFileSync(path.join(scope, 'index.mjs'), 'export function defineTool(d) { return d }\n')
-
-// 也把 schemas.js 依赖的东西拉进来（它只导出常量，应该没问题）
-const { PlanStore, toTree } = await import('file:///E:/DSH/vendor/dsh-pipem/lib/plan-store.js')
-const { planTools } = await import('file:///E:/DSH/vendor/dsh-pipem/lib/plan-tools.js' + '?t=' + Date.now())
+const { PlanStore, toTree } = await import('../lib/plan-store.js')
+const { planTools } = await import('../lib/plan-tools.js' + '?t=' + Date.now())
 
 let fails = 0
 const ok = (n) => console.log('  \u2713 ' + n)
@@ -119,7 +109,7 @@ if (p11.status === 'done' && p11.tasks[0].todos.every((d) => d.done)) ok('收尾
 else bad('没收尾')
 
 try { fs.rmSync(dir, { recursive: true, force: true }) } catch {}
-try { fs.rmSync(stubRoot, { recursive: true, force: true }) } catch {}
+
 
 console.log('\n' + (fails === 0 ? '工具层 11 组全过' : fails + ' 条不成立'))
 process.exit(fails === 0 ? 0 : 1)

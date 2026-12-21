@@ -13,7 +13,7 @@ const ok = (n) => console.log('  \u2713 ' + n)
 const bad = (n, d) => { fails++; console.log('  \u2717 ' + n + (d === undefined ? '' : '  → ' + d)) }
 const head = (t) => console.log('\n== ' + t + ' ==')
 
-const src = fs.readFileSync('E:/DSH/vendor/dsh-pipem/lib/index.js', 'utf8')
+const src = fs.readFileSync(new URL('../lib/index.js', import.meta.url), 'utf8')
 
 // ── 抽取真实的 helper 片段 ──
 function slice(startMark, endMark, label) {
@@ -83,22 +83,9 @@ head('4  超长错误被截断')
   else bad('没截断', out.length)
 }
 
-head('5  迁移只跑一次（从源码找标记变量）')
-{
-  const hasFlag = /let legacyMigrationDone = false/.test(src)
-  const hasGuard = /if \(legacyMigrationDone\) return/.test(src)
-  const hasSetter = /legacyMigrationDone = true/.test(src)
-  console.log('  标记变量:', hasFlag, '| 前置判断:', hasGuard, '| 置位:', hasSetter)
-  if (hasFlag && hasGuard && hasSetter) ok('有「跑过就不再跑」的三件套')
-  else bad('迁移保护不完整')
-  // 处理函数里必须是调 ensureLegacyMigrated，不是直接调 migrateLegacy
-  const routeBody = src.slice(src.indexOf("path: '/dsh-pipem/plans'"), src.indexOf('return () => {', src.indexOf("path: '/dsh-pipem/plans'")))
-  const callsDirect = /planStore\.migrateLegacy\(/.test(routeBody)
-  const callsWrapped = /ensureLegacyMigrated\(\)/.test(routeBody)
-  console.log('  /plans 处理函数里：直接调 migrateLegacy =', callsDirect, '| 调包装 =', callsWrapped)
-  if (!callsDirect && callsWrapped) ok('/plans 走的是只跑一次的包装')
-  else bad('/plans 还在每次请求直接迁移')
-}
+head('5  归档查询不触发迁移')
+if (src.includes('planStore.listAll()') && !src.includes('planStore.migrateLegacy(')) ok('路由仅读取计划')
+else bad('路由缺失或调用迁移')
 
 head('6  路由里的 json() 都传了 request')
 {

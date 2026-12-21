@@ -41,9 +41,7 @@ else ok('源码里有 FAIL 调用点')
 
 head('1  traceInstall 写到 DSH_HOME/heart/pipem-install.log')
 {
-  const TMP = pathResolve(PKG, '.tmp-trace-test')
-  fs.rmSync(TMP, { recursive: true, force: true })
-  fs.mkdirSync(TMP, { recursive: true })
+  const TMP = fs.mkdtempSync(pathResolve((await import('node:os')).tmpdir(), 'pipem-trace-'))
   const old = process.env.DSH_HOME
   process.env.DSH_HOME = TMP
 
@@ -82,8 +80,7 @@ head('2  trace 自己失败也不许影响主流程')
 {
   const old = process.env.DSH_HOME
   // 指向一个不可能建的路径
-  process.env.DSH_HOME = 'Z:/definitely/not/a/real/drive'
-  const fsMod = fs
+  const fsMod = { mkdirSync() { throw Error('simulated failure') } }
   const traceInstall = new Function('fsMod', 'process', fnSrc + '; return traceInstall')(fsMod, process)
   let threw = false
   try { traceInstall('OK x') } catch { threw = true }

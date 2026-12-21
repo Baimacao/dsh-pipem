@@ -14,7 +14,7 @@
 //   6. CRT 四层都在，且都 pointer-events:none
 import fs from 'node:fs'
 
-const CLIENT = 'E:/DSH/vendor/dsh-pipem/lib/client.js'
+const CLIENT = new URL('../lib/client.js', import.meta.url)
 const src = fs.readFileSync(CLIENT, 'utf8')
 const all = src.split('\n')
 

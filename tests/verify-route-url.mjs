@@ -5,7 +5,7 @@
 // scheme（dsh-app:）下比。
 import fs from 'node:fs'
 
-const src = fs.readFileSync('E:/DSH/vendor/dsh-pipem/lib/client.js', 'utf8')
+const src = fs.readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
 const start = src.indexOf('    function routeUrl(path) {')
 const end = src.indexOf('\n    }', start) + 6
 if (start < 0 || end < 6) { console.log('FAIL 抠不到 routeUrl'); process.exit(1) }

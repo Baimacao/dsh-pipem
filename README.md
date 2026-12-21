@@ -48,7 +48,14 @@ pipem_stats   哪类错最多、哪条 guard 反复出现
 工具执行失败时，插件往上下文塞一段提示。
 
 **不是拦住它，是让"犯错了"这件事出现在眼前**，而不是等它自己想起来。
-5 分钟内同工具只提醒一次，`pipem_*` 自身失败不提醒（防套娃）。
+按会话、工具、错误指纹去重，十分钟内第二次相似错误会触发复盘。账本和心事本工具不触发自身失败提醒。
+
+**主动复盘与记忆** `activeLearning` 默认开。参考 [LangGraph 的线程记忆与长期记忆分层](https://docs.langchain.com/oss/python/concepts/memory) 和 Hindsight 的工具使用统计，将任务交接、个人偏好、可执行判据分开处理，不引入新依赖或外部记忆服务。
+
+- 本人私聊的明确偏好、约定和纠正触发查重或记错提醒。同工具恢复成功只提示核实，不直接当成已修复。至少六次有效操作后 Timeline 报完成时提示小结。
+- 对偏好和教训，三次其他成功操作后仍未见对应写入，最多补一次提醒。新用户输入或十分钟超时取消旧追问。敏感词、明确拒绝记录时暂停自动提示及失败草稿，不替代手动工具权限。
+- `pipem_stats` 分列本会话提醒、补提醒和成功调用次数，重载清零。提醒不代表模型真的写入；成功调用也不代表内容一定有价值。
+- `autoLog` 只追加工具名与错误类别或退出码，不存原始参数、输出。`memory=off` 不加载心事本工具和私人摘要；`digest` 只读摘要。`ledgerTool` 与个人记忆开关独立。
 
 提示里那条"顺带给的 guard"是**按错误类型挑的**，不是随手取最新一条：
 先把错误归类（引号未闭合 / 路径不存在 / 权限 / 语法 / 超时 / 网络 / 内存 /
@@ -65,11 +72,10 @@ pipem_stats   哪类错最多、哪条 guard 反复出现
    写一条以 `# Handoff` 开头的随手记（`notes.jsonl` 里带 session 字段，同样只算本会话的）。
    旧的全局 `<DSH_HOME>/heart/handoff.md` 不再被任何会话读回——以前所有会话共写共读它，
    导致压缩后读到别的会话的交接。
-2. 交接写完，**结束这一轮**，不再往下花 token（判据：本会话的交接比这次停手更新，文件或 heart_note 都算）
-3. 下一步开始前**自动压缩**一次
-4. 压缩完**把本会话的交接注入回去**，接着做
+2. 检查本次提醒后写入的交接。常驻摘要、普通召回和模型评分跳过交接。
+3. 继续保留用户输入，请求宿主按压力策略压缩；不伪造空闲维护任务，不保证立即压缩。服务未就绪或无须压缩时冷却一分钟；等待五分钟仍未压缩则复位并暂缓提醒。
+4. 观察到压缩后复位循环并补回当前会话内容。完整心事本模式下，常驻摘要至多每五分钟存档一次。
 
-压缩感知是独立的：压缩发生时把心事本摘要存档一份；
 压缩之后自动把**交接、长期笔记、最近小结、未兑现的约定**补回上下文——
 这四样是压缩最容易丢的东西。预算先按权重给每块保底（交接 45% / 长期 30% / 小结 15% / 约定 10%），
 余量按优先级（交接最先）补给还没装满的块；装得下的块一个字不截，装不下的才在换行或句末截断并留可见标记
@@ -86,7 +92,7 @@ pipem_stats   哪类错最多、哪条 guard 反复出现
 ### ⑤ 复读检测
 
 长上下文下模型会陷进"我要做 X"的空转，而且回合看起来还是成功的。
-每步扫一遍思考，检测到重复就往上下文塞一条提醒——**不折叠历史**，只是让它自己看见。
+检查最近完成的助手可见文本，检测到重复就往上下文塞一条提醒——**不折叠历史**，只是让它自己看见。
 
 ### ⑥ 任务计划（已退役，默认关）：目标 → 阶段 → 任务 → 待办
 
@@ -203,7 +209,7 @@ dsh plugin --profile <你的profile> add dsh-pipem
 |---|---|
 | 基本 | `enabled` 总开关 |
 | Bash | `bashTool` / `bashPath` / `bashTimeoutMs` / `bashMaxTimeoutMs` |
-| 记账 | `ledgerTool` / `autoRemind` / `autoLog` / `autoCheck` / `autoCheckEvery` / `warnAtRatio` / `haltAtRatio` / `planTool`（旧计划工具，默认关）/ `planSyncToTodo`（默认关） |
+| 记账 | `ledgerTool` / `autoRemind` / `activeLearning` / `autoLog` / `autoCheck` / `autoCheckEvery` / `warnAtRatio` / `haltAtRatio` / `planTool`（旧计划工具，默认关）/ `planSyncToTodo`（默认关） |
 | 压缩 | `compactionGuard` / `resumeChars` / `autoCompactAtHalt` / `reservedCompletionTokens` / `headroomTokens` / `officialThresholdRatio` |
 | 提醒 | `reviewHours` / `repetitionGuard` / `recentSummaries` / `llmAlpha` |
 | 心 | `heart` / `name` / `callUser` / `userGender` / `ta` / `memory` / `digestChars` / `timeZone` / `repetitionOptions` |
@@ -211,18 +217,17 @@ dsh plugin --profile <你的profile> add dsh-pipem
 几个值得单独说的：
 
 - `haltAtRatio`（默认 0.78）：到多少停手。`0` = 不停手。
-- `autoCompactAtHalt`（默认开）：停手后是否自动压缩。关掉就得手动压。
+- `autoCompactAtHalt`（默认开）：是否请求宿主压力压缩。关闭不影响宿主自身的压缩策略。
 - `reviewHours`（默认 20）：多久没复盘提醒一次。`0` = 不提醒。
   提醒文案里写的是**真实间隔**，不是这个阈值。
-- `repetitionGuard`：**这一个开关目前同时罩着 7 个功能**——复读检测、78% 停手、
-  复盘提醒、压缩感知、周期 guard 注入、模型打分、自动压缩。关掉等于全关。
+- `repetitionGuard` 仅控制复读提醒。`reservedCompletionTokens`、`headroomTokens`、`officialThresholdRatio` 仅兼容旧配置；实际压缩由宿主决定。
 
 ---
 
 ## 测试
 
 ```bash
-npm test          # 全套：13 个套件、274 项断言
+npm test          # 运行登记的测试套件
 npm run test:metrics   # 只跑四项度量的数据层校验
 npm run test:tree      # 只跑树图渲染验收
 ```

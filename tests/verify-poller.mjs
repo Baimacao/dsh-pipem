@@ -2,7 +2,7 @@
 // 不读代码猜，数实际调用。
 import fs from 'node:fs'
 
-const src = fs.readFileSync('E:/DSH/vendor/dsh-pipem/lib/client.js', 'utf8')
+const src = fs.readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
 const i = src.indexOf('    function makePoller(')
 const j = src.indexOf('    // 路由基址。')
 if (i < 0 || j < 0) { console.log('FAIL 抠不到 makePoller'); process.exit(1) }

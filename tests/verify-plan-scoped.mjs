@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 const { PlanStore, toTree, compareMaturity, MAX_SEALS } =
-  await import('file:///E:/DSH/vendor/dsh-pipem/lib/plan-store.js')
+  await import('../lib/plan-store.js')
 
 let fails = 0
 const ok = (n) => console.log('  \u2713 ' + n)

@@ -184,7 +184,7 @@ head('6  预算：装得下就全文，装不下在边界截、有标记、留�
   fs.writeFileSync(path.join(d, 'heart', 'summaries.jsonl'), JSON.stringify({ id: 1, at: new Date().toISOString(), text: '最近做了一件事' }) + '\n', 'utf8')
   fs.writeFileSync(path.join(d, 'heart', 'promises.jsonl'), JSON.stringify({ kind: 'item', id: 1, at: new Date().toISOString(), type: 'rule', text: '我们说好的一条约定' }) + '\n', 'utf8')
 
-  const TAIL = '(Context was just compacted. The above are the conclusions compaction tends to lose; for anything earlier use heart_recall.)'
+  const TAIL = '\n**Context was just compacted.** The notes above are conclusions compaction tends to lose. **For anything earlier, use `heart_recall`.**'
 
   // 6a 交接 880 字（gaokao #1006 的长度）在 2500 预算内应该一字不截
   {
@@ -225,7 +225,7 @@ head('6  预算：装得下就全文，装不下在边界截、有标记、留�
     if (shown.length > 1000 && shown.length < 1600) ok('超长交接拿到了保底份额并吃掉余量（正文 ' + shown.length + ' 字）')
     else bad('交接份额异常', shown.length)
     // 其它块也要还在
-    if (t.includes('# Restored after compaction: the long-term note')) ok('超长交接时其它块仍按余量分配（长期笔记在场）')
+    if (t.includes('# Restored after compaction: **the long-term note**')) ok('超长交接时其它块仍按余量分配（长期笔记在场）')
     else bad('超长交接把其它块全挤死了')
   }
 

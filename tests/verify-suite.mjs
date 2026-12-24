@@ -35,6 +35,7 @@ const SUITES = [
   'verify-plan-retired.mjs',
   'verify-compaction-resume.mjs',
   'verify-learning-runtime.mjs',
+  'verify-prompt-format.mjs',
 ]
 
 let failed = 0

@@ -30,7 +30,7 @@ async function host(config={}) {
     const tools = new Map(), sections = new Map(), nodes = Array.from({length:100},(_,i)=>i)
     const c={tools:{register:t=>tools.set(t.name,t)},systemPrompt:{section:x=>sections.set(x.name,x),context:x=>sections.set(x.name,x)}}
     const a={id,options:{provider:'mock',model:'mock'},session:{header,surface:{nodes}},ctx:{inject(_,f){f(c);return {dispose(){disposed++}}},get:k=>services[k]},tools,
-      section:k=>sections.get('dsh-pipem:'+k)?.text()??''}
+      section:k=>{const v=sections.get(k.startsWith('raw:')?k.slice(4):'dsh-pipem:'+k);return typeof v?.text==='function'?v.text():v?.text??''}}
     await events['agent/created'][0]({agent:a});return a
   }
   const step=(a,messages=[],next=async()=>({kind:'enter',messages,startsRequestSeries:true}))=>events['agent/pre-step'][0]({agent:a,messages,signal:new AbortController().signal},next)
@@ -38,6 +38,7 @@ async function host(config={}) {
   return {events,agent,step,post,routes,warnings,services,pressure:x=>{used=x},calls:()=>({attempts,scores,disposed})}
 }
 try {
+  const promptFormat=(value,label)=>{assert.equal(/[\u3400-\u9fff]/.test(value),false,label+' contains CJK');assert.ok(/\*\*[^*\n]+\*\*/.test(value),label+' lacks bold key')}
   const book = new HeartStore(dir), store = new PipemStore(dir)
   const id=owner();book.addNote('shared_xyz',id);book.addSummary('summary_xyz',id);book.addNote('# Handoff - A_ONLY',id);book.addNote('normal_pending',id)
   book.setSelf('with_ta','PRIVATE','fixture',id)
@@ -50,25 +51,28 @@ try {
   for(let i=0;i<2;i++) store.add({what:'fixture',why:'fixture',guard:'guard sentinel',scope:'code'})
   const h=await host({llmAlpha:true,repetitionOptions:{minChars:100}}),a=await h.agent(),b=await h.agent()
   const guest=await h.agent('qqb-p-123'),group=await h.agent('qqb-g-123'),child=await h.agent(owner(),{origin:'subagent'})
+  for(const k of ['raw:dsh-pipem','charter','identity','abilities','now','self','digest']) promptFormat(a.section(k),'section '+k)
   ok(a.section('self').includes('PRIVATE') && !b.section('digest').includes('A_ONLY'),'owner contexts use filtered digest')
   ok([guest,group].every(x=>!x.section('self')&&!x.section('digest')) && !child.tools.size,'no private context for guests, groups or subagents')
   const pref=user('以后默认用简体中文')
-  ok(text(await h.step(a,[pref])).includes('heart_recall'),'preference prompts recall and write')
+  const prefDecision=await h.step(a,[pref]);const prefText=text(prefDecision);promptFormat(prefDecision.messages.at(-1).content[0].text,'preference notice')
+  ok(prefText.includes('heart_recall'),'preference prompts recall and write')
   ok(!text(await h.step(a,[pref])).includes('heart_recall'),'replayed user message deduplicated')
   ok(!text(await h.step(b,[])).includes('heart_recall'),'independent session')
   for(let i=0;i<3;i++) await h.post(a,'read')
-  ok(text(await h.step(a)).includes('还未看到记忆写入成功'),'one bounded follow-up')
-  ok(!text(await h.step(a)).includes('还未看到'),'no repeated follow-up')
+  ok(text(await h.step(a)).includes('No successful memory write yet'),'one bounded follow-up')
+  ok(!text(await h.step(a)).includes('No successful memory write yet'),'no repeated follow-up')
   await h.step(a,[user('我偏好短句')]);await h.post(a,'heart_note',null,{text:'短句'})
   for(let i=0;i<3;i++) await h.post(a,'read')
-  ok(!text(await h.step(a)).includes('还未看到'),'successful write suppresses follow-up')
+  ok(!text(await h.step(a)).includes('No successful memory write yet'),'successful write suppresses follow-up')
   ok(text(await h.step(a,[user('你又漏了一页')])).includes('pipem_write'),'user correction')
   await h.step(a,[user('别记，我喜欢临时的样式')]);ok(!(await h.post(a,'read','ENOENT')).additionalContexts,'explicit opt-out')
   await h.step(a,[user('继续')]);const r=await h.post(a,'read','ENOENT SENTINEL',{path:'SENTINEL'})
+  promptFormat(r.additionalContexts[0].content[0].text,'failure notice')
   ok(r.additionalContexts.length===1 && !JSON.stringify(store.all().items).includes('SENTINEL'),'first failure, draft omits raw data')
-  await h.post(a,'read','ENOENT SENTINEL');ok(text(await h.step(a)).includes('相似错误'),'repeated mistake during cooldown')
+  await h.post(a,'read','ENOENT SENTINEL');ok(text(await h.step(a)).includes('Similar error again in the same tool'),'repeated mistake during cooldown')
   await h.post(a,'pipem_write',null,{scope:'code'});await h.post(a,'edit','TypeError');await h.post(a,'edit')
-  ok(text(await h.step(a)).includes('同一问题'),'recovery requests verification')
+  ok(text(await h.step(a)).includes('same problem'),'recovery requests verification')
   for(let i=0;i<6;i++) await h.post(a,'read')
   await h.post(a,'timeline_pull',null,{}, {next:'done'});ok(text(await h.step(a)).includes('heart_summary'),'milestone summary')
   const stats=await a.tools.get('pipem_stats').execute({}, {agent:a});ok(stats.text.includes('记错 1，记忆写入 1'),'successful calls counted separately')
@@ -78,13 +82,13 @@ try {
   await a.tools.get('heart_people').execute({action:'unbind',key:'qq:123'},{agent:a});await h.step(guest,[user(code)])
   ok(!guest.section('self'),'unbind and consumed code cannot rebind')
   const visits=await a.tools.get('heart_people').execute({action:'list'},{agent:a});ok(visits.text.includes('qq:123')&&!visits.text.includes(code),'visit metadata only')
-  h.pressure(90);const input=user('继续工作');const halt=await h.step(b,[input]);ok(halt.messages[0]===input && halt.startsRequestSeries && halt.messages.at(-1).source.summary==='强制停手·写交接','halt wins and preserves input')
+  h.pressure(90);const input=user('继续工作');const halt=await h.step(b,[input]);const haltText=halt.messages.at(-1).content[0].text;promptFormat(haltText,'halt notice');ok(halt.messages[0]===input && halt.startsRequestSeries && halt.messages.at(-1).source.summary==='强制停手·写交接','halt wins and preserves input')
   book.addNote('# Handoff - B_ONLY',b.id);await h.step(b);ok(phaseOf(b)==='compressing' && h.calls().attempts===1,'pressure request once')
-  b.session.surface.nodes.length=5;const resume=text(await h.step(b));ok(phaseOf(b)==='idle' && resume.includes('B_ONLY')&&!resume.includes('A_ONLY'),'external compaction resets cycle')
+  b.session.surface.nodes.length=5;const resume=text(await h.step(b));promptFormat(resume,'resume notice');ok(phaseOf(b)==='idle' && resume.includes('B_ONLY')&&!resume.includes('A_ONLY'),'external compaction resets cycle')
   ok((await h.step(b)).messages.at(-1).source.summary==='强制停手·写交接','second cycle')
   let n=0;await assert.rejects(h.step(b,[],async()=>{n++;throw Error('next failure')}),/next failure/);ok(n===1,'next called once on exception')
   h.pressure(0);a.session.eventAt=()=>({type:'assistant/message',data:{message:{content:[{type:'text',text:'abc!'.repeat(30)}]}}})
-  ok((await h.step(a)).messages.at(-1).source.summary==='复读提醒','visible output threshold override')
+  const repeatNotice=(await h.step(a)).messages.at(-1);promptFormat(repeatNotice.content[0].text,'repetition notice');ok(repeatNotice.source.summary==='复读提醒','visible output threshold override')
   await new Promise(resolve=>setImmediate(resolve));ok(h.calls().scores>0 && !h.warnings.length,'background scores ordinary notes without exceptions')
   const {AlphaStore}=await import('../lib/alpha-store.js')
   const alpha=new AlphaStore(dir)

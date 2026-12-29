@@ -17,8 +17,47 @@ import fs from 'node:fs'
 import { execFileSync } from 'node:child_process'
 
 const CLIENT = new URL('../lib/client.js', import.meta.url)
-const THEME_SRC = 'E:/DSH/_dl/asar-probe/theme.js'
-const TOKENS_JSON = 'E:/DSH/_dl/asar-probe/tokens-authoritative.json'
+// 权威表来源：优先用显式给的探针文件，其次从当前 DSH 的 app.asar 里直接读
+// dsh-client-ui-theme/lib/client.js（DSH 0.4.0-rc.1 起 _dl/asar-probe 不再固定存在）。
+const THEME_SRC = process.env.PIPEM_THEME_SRC || 'E:/DSH/_dl/asar-probe/theme.js'
+const TOKENS_JSON = process.env.PIPEM_TOKENS_JSON || 'E:/DSH/_dl/asar-probe/tokens-authoritative.json'
+
+function appAsarPath() {
+  if (process.env.DSH_APP_ASAR && fs.existsSync(process.env.DSH_APP_ASAR)) return process.env.DSH_APP_ASAR
+  const inst = process.env.DSH_INSTALL_DIR || ''
+  const m = inst.match(/^(.*?\.asar)(?:[\/]|$)/i)
+  if (m && fs.existsSync(m[1])) return m[1]
+  for (const c of ['E:/DSH/Desktop/resources/app.asar']) if (fs.existsSync(c)) return c
+  return ''
+}
+
+// 只读 asar 头 + 单个条目，不把 240MB 整包读进内存
+function readAsarEntry(asar, suffix) {
+  const fd = fs.openSync(asar, 'r')
+  try {
+    const head = Buffer.alloc(16)
+    fs.readSync(fd, head, 0, 16, 0)
+    const headerSize = head.readUInt32LE(4)
+    const strLen = head.readUInt32LE(12)
+    const hb = Buffer.alloc(strLen)
+    fs.readSync(fd, hb, 0, strLen, 16)
+    const header = JSON.parse(hb.toString('utf8'))
+    let found = null
+    const walk = (node, prefix) => {
+      for (const [k, v] of Object.entries(node.files || {})) {
+        if (found) return
+        const p = prefix + '/' + k
+        if (v.files) walk(v, p)
+        else if (p.endsWith(suffix)) found = v
+      }
+    }
+    walk(header, '')
+    if (!found) return null
+    const buf = Buffer.alloc(found.size)
+    fs.readSync(fd, buf, 0, found.size, 8 + headerSize + Number(found.offset))
+    return buf
+  } finally { fs.closeSync(fd) }
+}
 
 let fails = 0
 const ok = (n) => console.log('  \u2713 ' + n)
@@ -37,7 +76,16 @@ if (fs.existsSync(TOKENS_JSON)) {
   authoritative = new Set(s.match(/--dsw-alias-[a-z0-9-]+/g) || [])
   ok('从 theme.js 现扫（' + authoritative.size + ' 个）')
 } else {
-  bad('拿不到权威表：既没有 ' + TOKENS_JSON + ' 也没有 ' + THEME_SRC)
+  const asar = appAsarPath()
+  const data = asar ? readAsarEntry(asar, '/node_modules/@deepseek-ai/dsh-client-ui-theme/lib/client.js') : null
+  if (data) {
+    const s = data.toString('utf8')
+    authoritative = new Set(s.match(/--dsw-alias-[a-z0-9-]+/g) || [])
+    ok('从当前 DSH 的 app.asar 现扫 theme client.js（' + authoritative.size + ' 个）')
+  } else {
+    bad('拿不到权威表：没有 ' + TOKENS_JSON + ' / ' + THEME_SRC + '，' +
+      (asar ? 'app.asar 里也找不到 theme client.js' : '也找不到 app.asar'))
+  }
 }
 
 // 尺子自证：表里必须能查到几个我确定存在的名字

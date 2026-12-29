@@ -1,7 +1,7 @@
 {
   "name": "dsh-pipem",
-  "version": "0.9.1",
-  "description": "哌甲酯（dsh-pipem）：DSH 插件。把犯过的错记成可检索的 guard，按错误类型挑出对口那条，动手前查、报完成前绑证据；工具失败自动提醒；上下文压缩四步循环（到阈值停手、写交接、压缩、补回注入）；检测思考复读；内置 bash 工具与一颗心（宪章 + 心事本）。新增任务计划（目标/阶段/任务/待办 + 逆卡巴拉树面板）。可替代 dsh-ops、dsh-scar、dsh-heart、dsh-gitbash-shell。",
+  "version": "0.10.0",
+    "description": "哌甲酯（dsh-pipem）：DSH 插件。把犯过的错记成可检索的 guard，按错误类型挑出对口那条，动手前查、报完成前绑证据；工具失败自动提醒；上下文压缩四步循环（到阈值停手、写交接、压缩、补回注入）；检测思考复读；内置 bash 工具与一颗心（宪章 + 心事本 + 约定/分寸/复盘）。规划交给 DSH 官方 Timeline；0.10.0 起旧计划归档面板与只读数据路由已移除。可替代 dsh-ops、dsh-scar、dsh-heart、dsh-gitbash-shell。",
   "type": "module",
   "main": "./lib/index.js",
   "exports": {
@@ -11,12 +11,11 @@
   },
   "scripts": {
     "test": "node tests/verify-suite.mjs",
-    "test:metrics": "node tests/verify-metrics.mjs",
-    "test:tree": "node tests/verify-tree-render.mjs"
+    "test:metrics": "node tests/verify-metrics.mjs"
   },
   "engines": {
     "node": ">=22",
-    "dsh": "^0.3.0-rc.1"
+    "dsh": "^0.3.0-rc.1 || ^0.4.0-rc.1"
   },
   "dsh": {
     "bundle": {
@@ -26,15 +25,14 @@
       "inject": [
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-slots",
-        "@deepseek-ai/dsh-client-ui-settings",
-        "@deepseek-ai/dsh-client-ui-sidebar-right"
+        "@deepseek-ai/dsh-client-ui-settings"
       ],
       "platform": "web"
     }
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh-home-paths": "^0.3.0-rc.1",
-    "@deepseek-ai/dsh-tools": "^0.3.0-rc.1",
+    "@deepseek-ai/dsh-home-paths": "^0.3.0-rc.1 || ^0.4.0-rc.1",
+    "@deepseek-ai/dsh-tools": "^0.3.0-rc.1 || ^0.4.0-rc.1",
     "@deepseek-ai/schemastery": "^3.18.4",
     "@deepseek-ai/dsh-bash-sandbox": ">=0.0.1-rc.1"
   },
@@ -42,6 +40,7 @@
     "lib",
     "tools",
     "tests",
+    "docs",
     "cordis.patch.yml",
     "README.md",
     "AGENTS.md",

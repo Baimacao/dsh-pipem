@@ -8,7 +8,6 @@ process.env.PIPEM_E2E_HOME = process.env.DSH_HOME = root
 const { apply, Config } = await import('../lib/index.js')
 const { HeartStore } = await import('../lib/heart-store.js')
 const { PipemStore } = await import('../lib/store.js')
-const { PlanStore } = await import('../lib/plan-store.js')
 const { phaseOf } = await import('../lib/compact-cycle.js')
 const { latestHandoff } = await import('../lib/handoff.js')
 const dir = path.join(root, 'heart')
@@ -96,9 +95,6 @@ try {
   const {scoreByModel}=await import('../lib/llm-alpha.js')
   const before=h.calls().scores
   ok(await scoreByModel({get:()=>h.services.llm},{},'no route')===null && h.calls().scores===before,'missing route skips model call')
-  const plans=new PlanStore(dir);fs.writeFileSync(plans.fileLegacy,JSON.stringify({goal:'old',phases:[]}))
-  const get=h.routes.get('/dsh-pipem/plans');const data=await (await get({method:'GET'})).json();const head=await get({method:'HEAD'})
-  ok(data.items.some(x=>x.id==='_legacy') && !(await head.text())&&!fs.existsSync(plans.fileOf('_legacy')),'GET/HEAD show legacy without migration')
   for(const mode of ['off','digest']) {
     const g=await host({memory:mode}),x=await g.agent();ok(!x.tools.has('heart_note') && Boolean(x.section('digest'))===(mode==='digest') && !text(await g.step(x,[pref])).includes('heart_recall'),'memory '+mode)
   }

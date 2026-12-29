@@ -32,7 +32,7 @@ winget 工具链、预设变体、ops-adopt 全都没搬。
 
 ---
 
-## 六个核心机制
+## 核心机制
 
 ### ① 记账：动手前查，报完成前绑证据
 
@@ -94,56 +94,34 @@ pipem_stats   哪类错最多、哪条 guard 反复出现
 长上下文下模型会陷进"我要做 X"的空转，而且回合看起来还是成功的。
 检查最近完成的助手可见文本，检测到重复就往上下文塞一条提醒——**不折叠历史**，只是让它自己看见。
 
-### ⑥ 任务计划（已退役，默认关）：目标 → 阶段 → 任务 → 待办
+### ⑥ 旧任务计划（已退役，默认关）
 
-> **2026-12-14 起默认关闭。** DSH 0.3.0 自带的官方 Timeline
+> **2026-12-14 起默认关闭；2026-12-29（0.10.0）起旧计划归档界面也移除了。**
+> DSH 0.3.0 自带的官方 Timeline
 > （`@deepseek-ai/dsh-timeline`：`timeline_tree` / `timeline_tasks` / `timeline_pull` / `timeline_read` / `timeline_reply`，
 > 任务树、权重进度、优先级、定时报告、讨论、分叉继承）接管了规划；它启用时还会屏蔽 `todo_write`。
 > pipem 的 `plan_*` 是同类东西的第二套实现，默认不再注册工具，规划统一走 Timeline。
-> 旧的 `plans/*.json` 不删，也不再写；侧栏面板保留为只读归档。要用回旧工具，把 `planTool` 显式设为 `true`。
-> 两者不要同时用：Timeline 一棵树 + 旧 `plan_*` 一棵树会让模型不知道看哪棵。
+> 侧栏的「计划归档 / 归档总览」面板、右侧栏标签和两条只读数据路由已经删除；
+> 磁盘上已有的 `plans/*.json` 不删，只是不再有界面展示。
+> 要用回旧工具，把 `planTool` 显式设为 `true`（只注册工具，没有面板）。
 
 ```
 plan_view    看整棵树：目标、阶段、任务、待办、完成率
 plan_goal    设目标（树的顶端）
-plan_phase   加阶段（对应一个质点）
+plan_phase   加阶段
 plan_task    在阶段下加任务
 plan_todo    在任务下加待办
 plan_status  改状态（阶段/任务/待办任一层）
 plan_link    连耦合关系：谁挡着谁（成环会被拒绝）
 ```
 
-数据在 `<DSH_HOME>/heart/plans/<会话id>.json`，每个会话一份，纯 JSON，可以直接手改。
-同一台机器上几个会话各记各的计划，互不覆盖。
+七个旧工具仍在 `lib/plan-tools.js`，数据在 `<DSH_HOME>/heart/plans/<会话id>.json`，
+每个会话一份。同一台机器上几个会话各记各的计划，互不覆盖。
+默认关，只有兼容旧会话时显式打开。`planSyncToTodo` 仍默认关：开着时用 plan
+会静默顶掉手写的原生待办；Timeline 启用时本身就会屏蔽 `todo_write`。
 
-**阶段就是逆卡巴拉树的质点**：第 1 个阶段在最下面（Malkuth），第 10 个在最上面
-（Kether 王冠）。**从下往上走**，因为任务本来就从脚下开始。
-超过 10 个阶段时第 10 个位置吸收多出来的，树形不变。
-
-**只画实际走到的那几个**，没走到的不占位。生命之树本身是七层
-（Hod 和 Netzach 同层、Gevurah 和 Chesed 同层、Binah 和 Chokhmah 同层），
-所以十个阶段只占七行——这也是它能一屏放下的原因。
-两个阶段的计划就是两个节点，不会拖着八个空壳让人数哪个是真的。
-
-**DSH 里还有几套任务系统**（官方的 Timeline、原生 `todo_write` 和 `create_goal`），
-跟这套的分工、冲突、为什么不能合并，写在
-[docs/TASK-SYSTEMS.md](docs/TASK-SYSTEMS.md)。一句话版本：
-
-| 时间尺度 | 用什么 |
-|---|---|
-| 这个项目做到哪了 | 官方 Timeline（`timeline_*`；替代 todo，有树、进度、定时报告） |
-| 这个目标要自动跑完 | 原生 `create_goal`（有轮次驱动） |
-| 这一轮几步（Timeline 关闭时） | 原生 `todo_write`（它每轮开头会自动清空） |
-| 历史归档 | pipem `plan_*`（默认关） |
-
-同一件事不要同时用两套。plan 往原生待办同步的开关是 `planSyncToTodo`，
-**默认关**——开着的时候用 plan 会静默顶掉手写的原生待办。
-
-界面在侧栏「任务进度」图标，或主面板。状态只有四个值
-（`pending / in_progress / blocked / done`），待办只有勾上/没勾，**没有中间态**。
-完成率永远现算，不存字段——存了迟早和明细对不上。
-
-设计取舍写在 [docs/PLAN-DESIGN.md](./docs/PLAN-DESIGN.md)。
+DSH 里其它任务系统（官方 Timeline、原生 `todo_write` 和 `create_goal`）的分工、
+冲突、为什么不能合并，写在 [docs/TASK-SYSTEMS.md](docs/TASK-SYSTEMS.md)。
 
 ---
 
@@ -152,6 +130,10 @@ plan_link    连耦合关系：谁挡着谁（成环会被拒绝）
 ```bash
 dsh plugin --profile <你的profile> add dsh-pipem
 ```
+
+**兼容声明**：`package.json` 的 `engines.dsh` 与对应 peerDependencies 为
+`^0.3.0-rc.1 || ^0.4.0-rc.1`（本机运行时 0.4.0-rc.1），Node `>=22`。
+0.10.0 起旧计划归档面板、右侧栏标签与两条只读数据路由已移除。
 
 **一个插件全包**：bash 工具、记账、心。不需要额外装 dsh-gitbash-shell / dsh-heart / dsh-scar / dsh-ops。
 
@@ -203,13 +185,13 @@ dsh plugin --profile <你的profile> add dsh-pipem
 
 ## 设置
 
-插件提供 32 项 Config，**设置面板里全部能改**（DSH 设置 → 插件 → 哌甲酯），分六组：
+插件提供 34 项 Config。其中 29 项常用项在设置面板里（DSH 设置 → 哌甲酯），分六组：
 
 | 组 | 项 |
 |---|---|
 | 基本 | `enabled` 总开关 |
 | Bash | `bashTool` / `bashPath` / `bashTimeoutMs` / `bashMaxTimeoutMs` |
-| 记账 | `ledgerTool` / `autoRemind` / `activeLearning` / `autoLog` / `autoCheck` / `autoCheckEvery` / `warnAtRatio` / `haltAtRatio` / `planTool`（旧计划工具，默认关）/ `planSyncToTodo`（默认关） |
+| 记账 | `ledgerTool` / `autoRemind` / `activeLearning` / `autoLog` / `autoCheck` / `autoCheckEvery` / `warnAtRatio` / `haltAtRatio` |
 | 压缩 | `compactionGuard` / `resumeChars` / `autoCompactAtHalt` / `reservedCompletionTokens` / `headroomTokens` / `officialThresholdRatio` |
 | 提醒 | `reviewHours` / `repetitionGuard` / `recentSummaries` / `llmAlpha` |
 | 心 | `heart` / `name` / `callUser` / `userGender` / `ta` / `memory` / `digestChars` / `timeZone` / `repetitionOptions` |
@@ -220,16 +202,17 @@ dsh plugin --profile <你的profile> add dsh-pipem
 - `autoCompactAtHalt`（默认开）：是否请求宿主压力压缩。关闭不影响宿主自身的压缩策略。
 - `reviewHours`（默认 20）：多久没复盘提醒一次。`0` = 不提醒。
   提醒文案里写的是**真实间隔**，不是这个阈值。
-- `repetitionGuard` 仅控制复读提醒。`reservedCompletionTokens`、`headroomTokens`、`officialThresholdRatio` 仅兼容旧配置；实际压缩由宿主决定。
+- `repetitionGuard` 仅控制复读提醒。
+- 没在面板里的 5 项走配置文件：`reservedCompletionTokens`、`headroomTokens`、`officialThresholdRatio` 仅兼容旧配置，实际压缩由宿主决定；
+  `planTool`、`planSyncToTodo` 是旧计划工具开关，默认关。
 
 ---
 
 ## 测试
 
 ```bash
-npm test          # 运行登记的测试套件
+npm test               # 运行登记的测试套件
 npm run test:metrics   # 只跑四项度量的数据层校验
-npm run test:tree      # 只跑树图渲染验收
 ```
 
 跑完会打印每个套件的通过数和最后一行结论，末尾再报「最后一个套件是什么 → 结论」。
@@ -238,7 +221,7 @@ npm run test:tree      # 只跑树图渲染验收
 两个约定：
 
 - **反向对照**。每个关键断言写完都要把实现改坏一次，确认它会变红。
-  不会变红的断言等于没写。（`verify-metrics` 和 `verify-tree-render` 的注释里
+  不会变红的断言等于没写。（`verify-metrics` 的注释里
   记着当时做了哪几轮对照。）
 - **能用几何算的不用眼睛看**。布局类问题（留白是否对称、标签是否重叠、
   树是否填满容器）全部用纯计算断言，不截图。截图会被别的窗口挡、

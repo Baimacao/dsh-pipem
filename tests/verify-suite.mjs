@@ -32,6 +32,7 @@ const SUITES = [
   'verify-compaction-resume.mjs',
   'verify-learning-runtime.mjs',
   'verify-prompt-format.mjs',
+  'verify-audit-2026-12-30.mjs',
 ]
 
 let failed = 0

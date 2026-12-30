@@ -185,14 +185,14 @@ dsh plugin --profile <你的profile> add dsh-pipem
 
 ## 设置
 
-插件提供 34 项 Config。其中 29 项常用项在设置面板里（DSH 设置 → 哌甲酯），分六组：
+插件提供 34 项 Config。其中 28 项在设置面板里（DSH 设置 → 哌甲酯），分六组：
 
 | 组 | 项 |
 |---|---|
 | 基本 | `enabled` 总开关 |
 | Bash | `bashTool` / `bashPath` / `bashTimeoutMs` / `bashMaxTimeoutMs` |
-| 记账 | `ledgerTool` / `autoRemind` / `activeLearning` / `autoLog` / `autoCheck` / `autoCheckEvery` / `warnAtRatio` / `haltAtRatio` |
-| 压缩 | `compactionGuard` / `resumeChars` / `autoCompactAtHalt` / `reservedCompletionTokens` / `headroomTokens` / `officialThresholdRatio` |
+| 记账 | `ledgerTool` / `autoRemind` / `activeLearning` / `autoLog` / `autoCheck` / `autoCheckEvery` / `haltAtRatio` |
+| 压缩 | `compactionGuard` / `resumeChars` / `autoCompactAtHalt` |
 | 提醒 | `reviewHours` / `repetitionGuard` / `recentSummaries` / `llmAlpha` |
 | 心 | `heart` / `name` / `callUser` / `userGender` / `ta` / `memory` / `digestChars` / `timeZone` / `repetitionOptions` |
 
@@ -203,7 +203,8 @@ dsh plugin --profile <你的profile> add dsh-pipem
 - `reviewHours`（默认 20）：多久没复盘提醒一次。`0` = 不提醒。
   提醒文案里写的是**真实间隔**，不是这个阈值。
 - `repetitionGuard` 仅控制复读提醒。
-- 没在面板里的 5 项走配置文件：`reservedCompletionTokens`、`headroomTokens`、`officialThresholdRatio` 仅兼容旧配置，实际压缩由宿主决定；
+- 没在面板里的 6 项走配置文件：`warnAtRatio`（已废弃，2026-11-24 起不再使用，默认 0，只为老配置保留）、
+  `reservedCompletionTokens`、`headroomTokens`、`officialThresholdRatio`（仅兼容旧配置，实际压缩由宿主决定）；
   `planTool`、`planSyncToTodo` 是旧计划工具开关，默认关。
 
 ---

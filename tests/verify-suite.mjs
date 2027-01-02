@@ -33,6 +33,10 @@ const SUITES = [
   'verify-learning-runtime.mjs',
   'verify-prompt-format.mjs',
   'verify-audit-2026-12-30.mjs',
+  'verify-star-map.mjs',
+  'verify-star-client.mjs',
+  'verify-star-route.mjs',
+  'verify-heart-presets.mjs',
 ]
 
 let failed = 0

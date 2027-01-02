@@ -89,12 +89,25 @@ pipem_stats   哪类错最多、哪条 guard 反复出现
 9 个 `heart_*` 工具：心事本、约定本、分寸、复盘、自述、认人。
 如果之前装过 dsh-heart，**数据不用迁移**——路径完全一样，都是 `<DSH_HOME>/heart/`。
 
-### ⑤ 复读检测
+### ⑤ 记忆星图（0.11.0）
+
+侧栏点「记忆星图」打开一整张只读星图（不改任何笔记，不写文件）：
+
+- **核心星** = 长期笔记；**内圈信标** = 自述、分寸、约定、小结、复盘；**外圈星云** = 随手记。随手记按会话聚成星座，没有会话的旧笔记按 ISO 周归组，同一星座按时间连成线。
+- 连线只来自真实关系：同会话相邻笔记（thread）、小结 `upTo` 覆盖到的那条笔记（covers）、新理解的 `of`（extends）、自述双星（twin）。不编造关系边。
+- 交互：悬停看摘要、点击看全文（详情按需取）、搜索标题/片段、按类型筛选、拖动平移、滚轮缩放、双击/◎复位、刷新（带 ETag，未变返回 304）、动效开关。
+- **性能**：数据层首次构建约 70ms（1300+ 节点），之后按 mtime+size 指纹命中缓存约 1ms；浏览器用 Canvas 2D：深空背景离屏缓存、光晕预渲染 sprite、每帧只画一次、节流，实测 1170 条随手记 + 其它约 1330 节点/60fps（headless Edge 平均 16.67ms、p95 16.8ms）。页面隐藏、画布离出视口、关闭动效或组件卸载时自动停 rAF；尊重 `prefers-reduced-motion`。
+- **私有数据**：`/dsh-pipem/star-map` 与 `/dsh-pipem/star-map/node` 只读、`auth: 'required'` 且只放行 `owner`；列表快照不带全文，仅 180 字预览，全文点击时单独取。
+- 隐私学习自 dsh-heart 0.4.0：别的插件用 `dsh-superagent-worker` / `dsh-superagent-router` 等预设开的干活会话默认不挂心事本（`skipPresets` 可配置，默认跳过这两个；会话切换预设时会重新判断）。
+
+设计、接口与性能实测见 [docs/STAR-MAP.md](docs/STAR-MAP.md)；上游审阅记录也在其中。
+
+### ⑥ 复读检测
 
 长上下文下模型会陷进"我要做 X"的空转，而且回合看起来还是成功的。
 检查最近完成的助手可见文本，检测到重复就往上下文塞一条提醒——**不折叠历史**，只是让它自己看见。
 
-### ⑥ 旧任务计划（已退役，默认关）
+### ⑦ 旧任务计划（已退役，默认关）
 
 > **2026-12-14 起默认关闭；2026-12-29（0.10.0）起旧计划归档界面也移除了。**
 > DSH 0.3.0 自带的官方 Timeline
@@ -132,7 +145,7 @@ dsh plugin --profile <你的profile> add dsh-pipem
 ```
 
 **兼容声明**：`package.json` 的 `engines.dsh` 与对应 peerDependencies 为
-`^0.3.0-rc.1 || ^0.4.0-rc.1`（本机运行时 0.4.0-rc.1），Node `>=22`。
+`^0.3.0-rc.1 || ^0.4.0-rc.1 || ^0.4.1-alpha.1`（本机运行时 0.4.1-alpha.1），Node `>=22`。
 0.10.0 起旧计划归档面板、右侧栏标签与两条只读数据路由已移除。
 
 **一个插件全包**：bash 工具、记账、心。不需要额外装 dsh-gitbash-shell / dsh-heart / dsh-scar / dsh-ops。
@@ -185,7 +198,7 @@ dsh plugin --profile <你的profile> add dsh-pipem
 
 ## 设置
 
-插件提供 34 项 Config。其中 28 项在设置面板里（DSH 设置 → 哌甲酯），分六组：
+插件提供 35 项 Config。其中 28 项在设置面板里（DSH 设置 → 哌甲酯），分六组：
 
 | 组 | 项 |
 |---|---|
@@ -203,9 +216,9 @@ dsh plugin --profile <你的profile> add dsh-pipem
 - `reviewHours`（默认 20）：多久没复盘提醒一次。`0` = 不提醒。
   提醒文案里写的是**真实间隔**，不是这个阈值。
 - `repetitionGuard` 仅控制复读提醒。
-- 没在面板里的 6 项走配置文件：`warnAtRatio`（已废弃，2026-11-24 起不再使用，默认 0，只为老配置保留）、
+- 没在面板里的 7 项走配置文件：`warnAtRatio`（已废弃，2026-11-24 起不再使用，默认 0，只为老配置保留）、
   `reservedCompletionTokens`、`headroomTokens`、`officialThresholdRatio`（仅兼容旧配置，实际压缩由宿主决定）；
-  `planTool`、`planSyncToTodo` 是旧计划工具开关，默认关。
+  `planTool`、`planSyncToTodo` 是旧计划工具开关，默认关；`skipPresets` 是默认跳过的干活预设列表（见上）。
 
 ---
 

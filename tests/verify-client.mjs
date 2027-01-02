@@ -82,7 +82,7 @@ try {
   process.exit(1)
 }
 
-head('2  apply 只注册设置页插槽，不再注册任何计划归档入口')
+head('2  apply 注册设置页 + 记忆星图插槽，不再注册任何计划归档入口')
 if (typeof mod.apply === 'function') ok('apply 是函数')
 else bad('apply 不是函数')
 if (Array.isArray(mod.inject) && mod.inject.includes('slots')) ok('inject 声明了 slots')
@@ -129,24 +129,23 @@ const names = regs.map((r) => r.name)
 console.log('  注册的 slot:', names.join(', ') || '（无）')
 console.log('  ctx.inject 请求:', injected.map((d) => (Array.isArray(d) ? d.join('+') : String(d))).join(' | ') || '（无）')
 
-const want = ['settings.section.icon', 'settings.section']
+const want = ['settings.section.icon', 'settings.section', 'main', 'sidebar.panellist']
 for (const w of want) {
   if (names.includes(w)) ok('注册了 ' + w)
   else bad('缺 ' + w)
 }
 // 旧归档入口一个都不能剩下
 const forbiddenSlots = [
-  'main', 'sidebar.panellist',
   'sidebar.right.pane.tab', 'sidebar.right.pane.tab.title',
   'plugins.bundle.config', 'conversation.view',
 ]
 const leftoverSlots = forbiddenSlots.filter((x) => names.includes(x) || slotInjectNames.includes(x))
-if (leftoverSlots.length === 0) ok('旧入口（main / panellist / 右侧栏 / 插件页 / conversation.view）全部没有注册')
+if (leftoverSlots.length === 0) ok('旧计划入口（右侧栏 / 插件页 / conversation.view）全部没有注册')
 else bad('还有旧入口注册', leftoverSlots.join(', '))
 const tabsInject = injected.some((d) => Array.isArray(d) && d.includes('sidebarRightTabs'))
 if (!tabsInject) ok('不再请求 sidebarRightTabs 服务')
 else bad('还在请求 sidebarRightTabs')
-if (regs.length === 2) ok('只注册了两个插槽（成对）')
+if (regs.length === 4) ok('注册了 4 个插槽（设置成对 + 星图 main/panellist）')
 else bad('注册数量不对', String(regs.length))
 
 const sec = regs.find((r) => r.name === 'settings.section')
@@ -157,6 +156,18 @@ if (sec) {
   if (sec.spec.order === 60) ok('排序位 order=60')
   else bad('order 不对', String(sec.spec.order))
 } else bad('找不到 settings.section 注册')
+
+// 记忆星图：main 的 key 与 sidebar.panellist 的 id 必须逐字相同，否则点图标打不开。
+const starMain = regs.find((r) => r.name === 'main')
+const starPane = regs.find((r) => r.name === 'sidebar.panellist')
+if (starMain && starMain.spec.key === 'dsh-pipem-star') ok('星图主面板 key = dsh-pipem-star')
+else bad('星图主面板 key 不对', starMain && starMain.spec.key)
+if (starPane && starPane.spec.id === 'dsh-pipem-star' && starMain && starMain.spec.key === starPane.spec.id) ok('星图侧栏图标 id 与主面板 key 逐字相同')
+else bad('星图侧栏图标 id 对不上', starPane && starPane.spec.id)
+if (starPane && typeof starPane.spec.label === 'function' && starPane.spec.label() === '记忆星图') ok('星图侧栏标签是「记忆星图」')
+else bad('星图侧栏标签不对', starPane && typeof starPane.spec.label)
+if (!names.some((x) => /^dsh-pipem-plan/.test(x)) && !JSON.stringify(regs).includes('dsh-pipem-plan')) ok('没有重新注册旧计划面板')
+else bad('旧计划面板标识又出现')
 
 head('3  configForms 接线：apply 时取到 dsh-pipem 的 scope')
 if (getNamespaces.includes('dsh-pipem')) ok('向 configForms.get 请求了 dsh-pipem')
@@ -236,7 +247,7 @@ head('5  归档入口标识在源码与 package 声明里清空（带坏样本�
 const MARKERS = [
   '计划归档', '归档总览',
   'dsh-pipem-plan', 'dsh-pipem/plan',
-  'sidebar.right.pane.tab', 'sidebar.panellist',
+  'sidebar.right.pane.tab',
   'planStore.listAll', 'planStore.read', 'compareMaturity', 'toSummary',
 ]
 const scanArchive = (text) => MARKERS.filter((m) => text.includes(m))
